@@ -17,10 +17,48 @@
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preconnect" href="https://res.cloudinary.com" />
     <link rel="preconnect" href="https://res.cloudinary.com" crossorigin />
     <link rel="dns-prefetch" href="https://res.cloudinary.com" />
     <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
     <link rel="dns-prefetch" href="https://firestore.googleapis.com" />
+    <script>
+      (function () {
+        try {
+          var hero = '';
+          var raw = localStorage.getItem('college_portal_public_cache_v10_ghs_v2');
+          if (raw) {
+            var p = JSON.parse(raw);
+            var ci = p && p.data && p.data.collegeInfo;
+            if (ci) hero = (Array.isArray(ci.heroImages) && ci.heroImages[0]) || ci.heroImageUrl || '';
+          }
+          var preloadHero = function (url) {
+            if (!url || typeof url !== 'string' || !/^https?:\/\//.test(url)) return;
+            if (url.indexOf('res.cloudinary.com/') !== -1 && url.indexOf('/image/upload/') !== -1 && url.indexOf('f_auto') === -1) {
+              var w = window.innerWidth <= 640 ? 640 : window.innerWidth <= 1024 ? 960 : 1280;
+              url = url.replace('/image/upload/', '/image/upload/f_auto,q_auto,w_' + w + ',c_limit/');
+            }
+            var link = document.createElement('link');
+            link.rel = 'preload';
+            link.as = 'image';
+            link.href = url;
+            link.setAttribute('fetchpriority', 'high');
+            document.head.appendChild(link);
+          };
+          if (hero) preloadHero(hero);
+          window.__ghsPortalPrefetch = fetch('/api/public-portal', { credentials: 'same-origin' })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (d) {
+              if (!hero && d && d.collegeInfo) {
+                var h = (Array.isArray(d.collegeInfo.heroImages) && d.collegeInfo.heroImages[0]) || d.collegeInfo.heroImageUrl || '';
+                preloadHero(h);
+              }
+              return d;
+            })
+            .catch(function () { return null; });
+        } catch (e) {}
+      })();
+    </script>
     <link
       href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=JetBrains+Mono:wght@400;500&family=Playfair+Display:ital,wght@0,600;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
       rel="stylesheet"

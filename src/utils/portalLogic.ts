@@ -368,6 +368,29 @@ export function getFeaturedResultBanner(results: AcademicResult[]): AcademicResu
   return sorted.find((r) => r.isCurrent) ?? sorted[0] ?? null;
 }
 
+export interface ResultDescriptionPreview {
+  firstLine: string;
+  hasExtraLines: boolean;
+  fullText: string;
+}
+
+export function getResultDescriptionPreview(rawText?: string | null): ResultDescriptionPreview {
+  const fullText = (rawText ?? '').trim();
+  if (!fullText) {
+    return { firstLine: '', hasExtraLines: false, fullText: '' };
+  }
+  const nonEmptyLines = fullText
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const firstLine = nonEmptyLines[0] ?? '';
+  return {
+    firstLine,
+    hasExtraLines: nonEmptyLines.length > 1,
+    fullText,
+  };
+}
+
 export function sortVideos(videos: CollegeVideo[]): CollegeVideo[] {
   return [...videos].sort((a, b) =>
     a.displayOrder !== b.displayOrder

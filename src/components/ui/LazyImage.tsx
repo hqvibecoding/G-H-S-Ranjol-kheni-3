@@ -238,6 +238,7 @@ export function LazyImage({
     crop: isPortrait ? ('thumb' as const) : ('limit' as const),
     gravity: isPortrait ? ('face' as const) : undefined,
   };
+  const rawSrc = (src ?? '').trim();
   const resolvedSrc = optimizeCloudinaryUrl(src, {
     width: imgWidth ?? defaultWidth,
     ...transformOpts,
@@ -246,7 +247,7 @@ export function LazyImage({
   const responsiveWidths = isPortrait
     ? [200, 360, 480]
     : fallbackType === 'campus'
-      ? [640, 960, 1440]
+      ? [640, 960, 1280]
       : [360, 640, 960];
 
   const resolvedSrcSet = buildCloudinarySrcSet(src, responsiveWidths, transformOpts);
@@ -258,13 +259,19 @@ export function LazyImage({
         ? '100vw'
         : '(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 420px');
 
+  const canFallbackToRaw = Boolean(rawSrc && resolvedSrc && rawSrc !== resolvedSrc);
+  const [useRawFallback, setUseRawFallback] = useState(false);
+  const activeSrc = useRawFallback ? rawSrc : resolvedSrc;
+  const activeSrcSet = useRawFallback ? undefined : resolvedSrcSet;
+
   const [loaded, setLoaded] = useState(false);
   const [errored, setErrored] = useState(() =>
-    Boolean(resolvedSrc && failedImageUrlCache.has(resolvedSrc))
+    Boolean(rawSrc && failedImageUrlCache.has(rawSrc))
   );
 
   React.useLayoutEffect(() => {
-    const alreadyFailed = Boolean(resolvedSrc && failedImageUrlCache.has(resolvedSrc));
+    const alreadyFailed = Boolean(rawSrc && failedImageUrlCache.has(rawSrc));
+    setUseRawFallback(false);
     setErrored(alreadyFailed);
     if (alreadyFailed) {
       setLoaded(false);
@@ -276,9 +283,9 @@ export function LazyImage({
     } else {
       setLoaded(false);
     }
-  }, [resolvedSrc]);
+  }, [rawSrc, resolvedSrc]);
 
-  const hasValidSrc = Boolean(resolvedSrc && resolvedSrc.trim().length > 0);
+  const hasValidSrc = Boolean(activeSrc && activeSrc.length > 0);
 
   if (!hasValidSrc || errored) {
     if (isPortrait) {
@@ -323,17 +330,21 @@ export function LazyImage({
       )}
       <img
         ref={imgRef}
-        src={resolvedSrc}
-        srcSet={resolvedSrcSet}
-        sizes={resolvedSrcSet ? resolvedSizes : undefined}
+        src={activeSrc}
+        srcSet={activeSrcSet}
+        sizes={activeSrcSet ? resolvedSizes : undefined}
         alt={alt}
         loading={eager ? 'eager' : 'lazy'}
-        decoding="async"
+        decoding={skipFadeDelay ? 'sync' : 'async'}
         fetchPriority={resolvedPriority}
         referrerPolicy="no-referrer"
         onLoad={() => setLoaded(true)}
         onError={() => {
-          if (resolvedSrc) failedImageUrlCache.add(resolvedSrc);
+          if (!useRawFallback && canFallbackToRaw) {
+            setUseRawFallback(true);
+            return;
+          }
+          if (rawSrc) failedImageUrlCache.add(rawSrc);
           setErrored(true);
         }}
         className={

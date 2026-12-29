@@ -18,6 +18,7 @@ import {
   checkIsAdminUser,
   clearCachedPortalData,
   getCachedPortalData,
+  getStaleCachedPortalData,
   loadPortalData,
 } from './services/portalService';
 import type { PortalData } from './types/portal';
@@ -30,7 +31,9 @@ const LazyAdminDashboard = lazy(() =>
 );
 
 export default function App() {
-  const [initialCache] = useState<PortalData | null>(() => getCachedPortalData());
+  const [initialCache] = useState<PortalData | null>(
+    () => getCachedPortalData() ?? getStaleCachedPortalData()
+  );
   const [portalData, setPortalData] = useState<PortalData>(
     () => initialCache ?? getSamplePortalData()
   );
@@ -61,16 +64,22 @@ export default function App() {
     }
   }, []);
 
+  // Load public portal & hero image IMMEDIATELY on mount (never wait for Firebase Auth!)
+  useEffect(() => {
+    void refreshData(false, false);
+  }, [refreshData]);
+
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       setCurrentUser(user);
       if (user) {
         const status = await checkIsAdminUser();
         setAdminStatus(status);
-        await refreshData(status.isAdmin, status.isAdmin);
+        if (status.isAdmin) {
+          await refreshData(true, true);
+        }
       } else {
         setAdminStatus({ isAdmin: false, role: null, isBootstrapped: false });
-        await refreshData(false, false);
       }
       setAuthReady(true);
     });

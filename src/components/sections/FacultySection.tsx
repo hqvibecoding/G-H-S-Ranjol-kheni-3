@@ -103,8 +103,9 @@ function FacultyRow({
               <LazyImage
                 src={member.photoUrl}
                 alt={member.fullName}
-                eager={index < 2}
-                imgWidth={420}
+                eager={index < 4}
+                imgWidth={360}
+                sizes="(max-width: 640px) 104px, (max-width: 768px) 160px, 210px"
                 fallbackType="faculty"
                 fallbackName={member.fullName}
                 portraitTheme={member.portraitTheme}

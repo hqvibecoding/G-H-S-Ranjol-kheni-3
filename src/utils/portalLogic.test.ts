@@ -470,6 +470,28 @@ test('getFeaturedResultBanner returns current banner, else latest year, or null'
   );
 });
 
+test('getResultDescriptionPreview splits multi-line descriptions cleanly', async () => {
+  const { getResultDescriptionPreview } = await import('./portalLogic');
+  assert.deepEqual(getResultDescriptionPreview(''), {
+    firstLine: '',
+    hasExtraLines: false,
+    fullText: '',
+  });
+  assert.deepEqual(getResultDescriptionPreview('Single line highlight.'), {
+    firstLine: 'Single line highlight.',
+    hasExtraLines: false,
+    fullText: 'Single line highlight.',
+  });
+  assert.deepEqual(
+    getResultDescriptionPreview('\n  First line!\n\nSecond line.\nThird line.  \n'),
+    {
+      firstLine: 'First line!',
+      hasExtraLines: true,
+      fullText: 'First line!\n\nSecond line.\nThird line.',
+    }
+  );
+});
+
 test('staff role helpers support HR, High School, Clerk, Peon, and Cooking Staff in strict order', async () => {
   const {
     STAFF_ROLES,

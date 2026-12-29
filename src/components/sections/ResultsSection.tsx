@@ -1,9 +1,12 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Award, Calendar, Download, Maximize2, X } from 'lucide-react';
 import type { AcademicResult } from '../../types/portal';
 import { downloadMediaFile } from '../../utils/downloadMedia';
-import { getFeaturedResultBanner } from '../../utils/portalLogic';
+import {
+  getFeaturedResultBanner,
+  getResultDescriptionPreview,
+} from '../../utils/portalLogic';
 import { GlassModal } from '../ui/GlassModal';
 import { LazyImage } from '../ui/LazyImage';
 
@@ -16,15 +19,56 @@ export function ResultsSection({ results, loading }: ResultsSectionProps) {
   const prefersReducedMotion = useReducedMotion();
   const [selectedBanner, setSelectedBanner] = useState<AcademicResult | null>(null);
   const [controlsRevealed, setControlsRevealed] = useState(false);
+  const [descriptionExpanded, setDescriptionExpanded] = useState(false);
+  const [isFirstLineOverflowing, setIsFirstLineOverflowing] = useState(false);
+  const summaryPreviewRef = useRef<HTMLParagraphElement | null>(null);
 
   const featuredBanner = useMemo(
     () => getFeaturedResultBanner(results),
     [results]
   );
 
+  const summaryText = featuredBanner
+    ? (featuredBanner.shortDescription ?? '').trim() ||
+      featuredBanner.achievementsNote ||
+      featuredBanner.topScoreSummary
+    : '';
+
+  const summaryPreview = useMemo(
+    () => getResultDescriptionPreview(summaryText),
+    [summaryText]
+  );
+
+  const modalSummaryText = selectedBanner
+    ? (selectedBanner.shortDescription ?? '').trim() ||
+      selectedBanner.achievementsNote ||
+      selectedBanner.topScoreSummary ||
+      ''
+    : '';
+
   useEffect(() => {
     setControlsRevealed(false);
-  }, [featuredBanner?.id, featuredBanner?.bannerImageUrl]);
+    setDescriptionExpanded(false);
+  }, [featuredBanner?.id, featuredBanner?.bannerImageUrl, summaryText]);
+
+  useEffect(() => {
+    if (descriptionExpanded || summaryPreview.hasExtraLines) {
+      setIsFirstLineOverflowing(false);
+      return;
+    }
+    const el = summaryPreviewRef.current;
+    if (!el) return;
+
+    const measure = () => {
+      setIsFirstLineOverflowing(el.scrollWidth > el.clientWidth + 1);
+    };
+    measure();
+
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [descriptionExpanded, summaryPreview.firstLine, summaryPreview.hasExtraLines]);
 
   useEffect(() => {
     if (!controlsRevealed || selectedBanner) return;
@@ -37,11 +81,7 @@ export function ResultsSection({ results, loading }: ResultsSectionProps) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [controlsRevealed, selectedBanner]);
 
-  const summaryText = featuredBanner
-    ? (featuredBanner.shortDescription ?? '').trim() ||
-      featuredBanner.achievementsNote ||
-      featuredBanner.topScoreSummary
-    : '';
+  const showMoreButton = summaryPreview.hasExtraLines || isFirstLineOverflowing;
 
   return (
     <section
@@ -126,30 +166,33 @@ export function ResultsSection({ results, loading }: ResultsSectionProps) {
                 <AnimatePresence>
                   {controlsRevealed && (
                     <motion.div
-                      initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.97 }}
+                      initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.94 }}
                       animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.97 }}
+                      exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.94 }}
                       transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
                       data-testid="results-revealed-actions"
-                      className="absolute inset-x-3 bottom-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:bottom-5 z-20 flex flex-wrap sm:flex-nowrap items-center justify-center gap-2 rounded-2xl bg-slate-950/78 backdrop-blur-md border border-white/20 p-2 shadow-2xl"
+                      className="absolute left-1/2 -translate-x-1/2 bottom-3.5 sm:bottom-5 z-20 inline-flex items-center gap-2.5"
                     >
                       <button
                         type="button"
                         data-testid="open-result-fullscreen-btn"
+                        aria-label="Full view result banner"
+                        title="Full View"
                         onClick={(e) => {
                           e.stopPropagation();
                           setSelectedBanner(featuredBanner);
                         }}
-                        className="inline-flex flex-1 sm:flex-none items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-white text-slate-950 text-xs sm:text-sm font-semibold hover:bg-blue-50 transition-colors whitespace-nowrap cursor-pointer"
+                        className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-slate-950/48 hover:bg-slate-950/72 text-white backdrop-blur-2xl border border-white/60 shadow-[0_10px_28px_rgba(15,23,42,0.42),inset_0_1px_0_rgba(255,255,255,0.65)] transition-all duration-200 hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white cursor-pointer"
                       >
-                        <Maximize2 className="w-4 h-4 text-blue-700" aria-hidden="true" />
-                        <span>Full View</span>
+                        <Maximize2 className="w-[18px] h-[18px]" aria-hidden="true" />
                       </button>
 
                       {featuredBanner.bannerImageUrl && (
                         <button
                           type="button"
                           data-testid="download-result-card-hd-btn"
+                          aria-label="Download HD result banner"
+                          title="Download HD"
                           onClick={(e) => {
                             e.stopPropagation();
                             downloadMediaFile(
@@ -158,10 +201,9 @@ export function ResultsSection({ results, loading }: ResultsSectionProps) {
                               'image'
                             );
                           }}
-                          className="inline-flex flex-1 sm:flex-none items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-blue-700 text-white text-xs sm:text-sm font-semibold hover:bg-blue-800 transition-colors whitespace-nowrap cursor-pointer shadow-sm"
+                          className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-blue-600/72 hover:bg-blue-600/92 text-white backdrop-blur-2xl border border-white/60 shadow-[0_10px_28px_rgba(29,78,216,0.45),inset_0_1px_0_rgba(255,255,255,0.65)] transition-all duration-200 hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white cursor-pointer"
                         >
-                          <Download className="w-4 h-4" aria-hidden="true" />
-                          <span>Download HD</span>
+                          <Download className="w-[18px] h-[18px]" aria-hidden="true" />
                         </button>
                       )}
 
@@ -172,7 +214,8 @@ export function ResultsSection({ results, loading }: ResultsSectionProps) {
                           setControlsRevealed(false);
                         }}
                         aria-label="Hide result options"
-                        className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 text-white transition-colors shrink-0 cursor-pointer"
+                        title="Close"
+                        className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-slate-950/40 hover:bg-slate-950/65 text-white/95 backdrop-blur-2xl border border-white/45 shadow-[0_8px_20px_rgba(15,23,42,0.34),inset_0_1px_0_rgba(255,255,255,0.5)] transition-all duration-200 hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white cursor-pointer"
                       >
                         <X className="w-4 h-4" aria-hidden="true" />
                       </button>
@@ -200,10 +243,47 @@ export function ResultsSection({ results, loading }: ResultsSectionProps) {
                 <h3 className="font-display text-2xl sm:text-3xl font-semibold text-slate-950 leading-tight">
                   Academic Results · {featuredBanner.academicYear}
                 </h3>
-                {summaryText && (
-                  <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-3xl">
-                    {summaryText}
-                  </p>
+                {summaryPreview.firstLine && (
+                  descriptionExpanded ? (
+                    <div className="max-w-3xl">
+                      <p
+                        data-testid="results-description-full"
+                        className="text-sm sm:text-base text-slate-600 leading-relaxed whitespace-pre-line"
+                      >
+                        {summaryPreview.fullText}{' '}
+                        <button
+                          type="button"
+                          data-testid="results-description-less-btn"
+                          aria-expanded={true}
+                          onClick={() => setDescriptionExpanded(false)}
+                          className="inline text-sm font-semibold text-blue-700 hover:text-blue-900 underline-offset-2 hover:underline transition-colors cursor-pointer"
+                        >
+                          Less
+                        </button>
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="flex items-baseline gap-2 max-w-3xl min-w-0">
+                      <p
+                        ref={summaryPreviewRef}
+                        data-testid="results-description-preview"
+                        className="text-sm sm:text-base text-slate-600 leading-relaxed truncate min-w-0"
+                      >
+                        {summaryPreview.firstLine}
+                      </p>
+                      {showMoreButton && (
+                        <button
+                          type="button"
+                          data-testid="results-description-more-btn"
+                          aria-expanded={false}
+                          onClick={() => setDescriptionExpanded(true)}
+                          className="shrink-0 text-sm font-semibold text-blue-700 hover:text-blue-900 underline-offset-2 hover:underline transition-colors cursor-pointer"
+                        >
+                          More
+                        </button>
+                      )}
+                    </div>
+                  )
                 )}
               </div>
             </div>
@@ -242,8 +322,8 @@ export function ResultsSection({ results, loading }: ResultsSectionProps) {
               />
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="space-y-1">
+            <div className="flex items-start justify-between gap-4">
+              <div className="space-y-1.5 min-w-0">
                 <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                   <span className="font-mono-tabular font-semibold text-blue-800">
                     {selectedBanner.academicYear}
@@ -255,15 +335,18 @@ export function ResultsSection({ results, loading }: ResultsSectionProps) {
                     </>
                   )}
                 </div>
-                <p className="text-sm sm:text-base text-slate-700 leading-relaxed">
-                  {(selectedBanner.shortDescription ?? '').trim() ||
-                    selectedBanner.achievementsNote}
-                </p>
+                {modalSummaryText && (
+                  <p className="text-sm sm:text-base text-slate-700 leading-relaxed whitespace-pre-line">
+                    {modalSummaryText}
+                  </p>
+                )}
               </div>
               {selectedBanner.bannerImageUrl && (
                 <button
                   type="button"
                   data-testid="download-result-hd-btn"
+                  aria-label="Download HD result banner"
+                  title="Download HD"
                   onClick={() =>
                     downloadMediaFile(
                       selectedBanner.bannerImageUrl!,
@@ -271,10 +354,9 @@ export function ResultsSection({ results, loading }: ResultsSectionProps) {
                       'image'
                     )
                   }
-                  className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-medium hover:bg-blue-900 transition-colors shrink-0 cursor-pointer"
+                  className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-slate-900/90 hover:bg-blue-800 text-white backdrop-blur-md border border-white/30 shadow-[0_8px_20px_rgba(15,23,42,0.18)] transition-all duration-200 hover:scale-105 active:scale-95 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 cursor-pointer"
                 >
-                  <Download className="w-4 h-4" aria-hidden="true" />
-                  <span>Download HD</span>
+                  <Download className="w-[18px] h-[18px]" aria-hidden="true" />
                 </button>
               )}
             </div>

@@ -227,20 +227,38 @@ export async function checkIsAdminUser(): Promise<{
 
 const PUBLIC_CACHE_KEY = 'college_portal_public_cache_v10_ghs_v2';
 const PUBLIC_CACHE_TTL_MS = 2 * 60 * 1000;
+const PUBLIC_CACHE_STALE_MS = 24 * 60 * 60 * 1000;
 let inFlightPublicLoad: Promise<PortalData> | null = null;
 
-export function getCachedPortalData(): PortalData | null {
+function readCachedPortalEntry(): { savedAt: number; data: PortalData } | null {
   if (typeof window === 'undefined') return null;
   try {
     const raw = window.localStorage.getItem(PUBLIC_CACHE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { savedAt?: number; data?: PortalData };
     if (!parsed.savedAt || !parsed.data) return null;
-    if (Date.now() - parsed.savedAt > PUBLIC_CACHE_TTL_MS) return null;
-    return parsed.data;
+    return { savedAt: parsed.savedAt, data: parsed.data };
   } catch {
     return null;
   }
+}
+
+export function getCachedPortalData(): PortalData | null {
+  const entry = readCachedPortalEntry();
+  if (!entry) return null;
+  if (Date.now() - entry.savedAt > PUBLIC_CACHE_TTL_MS) return null;
+  return entry.data;
+}
+
+/**
+ * Returns cached public data up to 24h old for instant 0ms hero & faculty paint,
+ * while loadPortalData quietly refreshes fresh data in the background.
+ */
+export function getStaleCachedPortalData(): PortalData | null {
+  const entry = readCachedPortalEntry();
+  if (!entry) return null;
+  if (Date.now() - entry.savedAt > PUBLIC_CACHE_STALE_MS) return null;
+  return entry.data;
 }
 
 function setCachedPortalData(data: PortalData): void {
@@ -285,15 +303,28 @@ async function fetchPublicSnapshotFromApi(
   fallback: PortalData
 ): Promise<PortalData | null> {
   try {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 5000);
-    const res = await fetch('/api/public-portal', {
-      method: 'GET',
-      signal: controller.signal,
-    });
-    window.clearTimeout(timer);
-    if (!res.ok) return null;
-    const raw = (await res.json()) as Partial<PortalData>;
+    let raw: Partial<PortalData> | null = null;
+    const win = typeof window !== 'undefined'
+      ? (window as Window & { __ghsPortalPrefetch?: Promise<Partial<PortalData> | null> })
+      : null;
+    if (win?.__ghsPortalPrefetch) {
+      const pending = win.__ghsPortalPrefetch;
+      delete win.__ghsPortalPrefetch;
+      raw = await pending;
+    }
+    if (!raw) {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 5000);
+      const res = await fetch('/api/public-portal', {
+        method: 'GET',
+        credentials: 'same-origin',
+        signal: controller.signal,
+      });
+      window.clearTimeout(timer);
+      if (!res.ok) return null;
+      raw = (await res.json()) as Partial<PortalData>;
+    }
+    if (!raw) return null;
     const isCloudInitialized = Boolean(raw.isCloudInitialized);
     return {
       collegeInfo: raw.collegeInfo
