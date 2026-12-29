@@ -34,15 +34,15 @@ test('classifyQueryBudget detects short, normal, detailed, and long requests', (
   assert.equal(classifyQueryBudget('What facilities are available at the school campus?'), 'normal');
 });
 
-test('collectCandidateGeminiKeys deduplicates env and backup keys while skipping placeholders', () => {
+test('collectCandidateGeminiKeys splits comma-separated env keys, strips quotes, and deduplicates', () => {
   const keys = collectCandidateGeminiKeys(
     {
-      GEMINI_API_KEY: 'MY_GEMINI_API_KEY',
+      GEMINI_API_KEY: 'MY_GEMINI_API_KEY, "keyA", keyB,',
       GEMINI_API_KEYS: 'key1, key2, key1',
     },
     ['key2', 'key3']
   );
-  assert.deepEqual(keys, ['key1', 'key2', 'key3']);
+  assert.deepEqual(keys, ['keyA', 'keyB', 'key1', 'key2', 'key3']);
 });
 
 test('isQuotaOrRateLimitError detects 429 and RESOURCE_EXHAUSTED errors', () => {

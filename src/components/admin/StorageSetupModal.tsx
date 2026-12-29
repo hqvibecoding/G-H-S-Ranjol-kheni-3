@@ -140,8 +140,9 @@ export function StorageSetupModal({
                   Add 3 Secrets Once for Direct Uploads
                 </p>
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  For security, secrets are kept off the frontend. Open AI Studio{' '}
-                  <strong>Settings → Secrets</strong>, add these 3 names with your Cloudinary values, then click <strong>Verify Now</strong> below:
+                  For security, secrets are kept off the frontend. Add these 3 names in{' '}
+                  <strong>Netlify → Environment variables</strong> (then <strong>Redeploy</strong> the site) or in AI Studio{' '}
+                  <strong>Settings → Secrets</strong>, and click <strong>Verify Now</strong> below:
                 </p>
               </div>
             </div>

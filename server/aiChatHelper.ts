@@ -98,18 +98,25 @@ export function collectCandidateGeminiKeys(
   env: Record<string, string | undefined>,
   fallbackKeys: string[] = []
 ): string[] {
-  const raw: string[] = [];
-  if (env.GEMINI_API_KEY) raw.push(env.GEMINI_API_KEY);
-  if (env.GEMINI_API_KEYS) {
-    raw.push(...env.GEMINI_API_KEYS.split(',').map((s) => s.trim()));
-  }
-  if (env.GEMINI_BACKUP_API_KEY) raw.push(env.GEMINI_BACKUP_API_KEY);
-  raw.push(...fallbackKeys);
+  const splitKeys = (value?: string): string[] => {
+    if (!value) return [];
+    return value
+      .split(/[,;\n\r]+/)
+      .map((part) => part.trim().replace(/^['"]+|['"]+$/g, '').trim())
+      .filter(Boolean);
+  };
+
+  const raw: string[] = [
+    ...splitKeys(env.GEMINI_API_KEY),
+    ...splitKeys(env.GEMINI_API_KEYS),
+    ...splitKeys(env.GEMINI_BACKUP_API_KEY),
+    ...fallbackKeys,
+  ];
 
   const seen = new Set<string>();
   const unique: string[] = [];
   for (const key of raw) {
-    const k = key.trim();
+    const k = key.trim().replace(/^['"]+|['"]+$/g, '').trim();
     if (!k || k === 'MY_GEMINI_API_KEY' || seen.has(k)) continue;
     seen.add(k);
     unique.push(k);

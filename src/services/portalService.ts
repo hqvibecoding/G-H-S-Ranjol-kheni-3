@@ -1492,7 +1492,7 @@ export async function checkServerCloudinaryStatus(forceFresh = false): Promise<b
   }
   try {
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 3000);
+    const timer = window.setTimeout(() => controller.abort(), 10000);
     const res = await fetch('/api/cloudinary/status', {
       method: 'GET',
       cache: 'no-store',
