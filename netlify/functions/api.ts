@@ -1,9 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { getApp, getApps, initializeApp } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
-import { GoogleGenAI } from '@google/genai';
 import {
   AttemptCooldownTracker,
   buildModelAttempts,
@@ -25,6 +22,7 @@ import {
   parseResourceType,
   readCloudinaryEnv,
 } from '../../server/cloudinarySign.ts';
+import { verifyFirebaseIdToken } from '../../server/firebaseJwtVerify.ts';
 import {
   createPublicPortalCache,
   fetchPublicPortalFromFirestoreRest,
@@ -63,33 +61,57 @@ const BOOTSTRAPPED_ADMIN_EMAILS = [
 const SERVER_BACKUP_GEMINI_KEYS: string[] = [];
 const cooldownTracker = new AttemptCooldownTracker();
 
+const KNOWN_ENV_KEYS = [
+  'CLOUDINARY_CLOUD_NAME',
+  'CLOUDINARY_API_KEY',
+  'CLOUDINARY_API_SECRET',
+  'GEMINI_API_KEY',
+  'GEMINI_API_KEYS',
+  'GEMINI_BACKUP_API_KEY',
+] as const;
+
 function getRuntimeEnv(): Record<string, string | undefined> {
   const base: Record<string, string | undefined> = { ...process.env };
-  const netlifyEnv = (globalThis as { Netlify?: { env?: { toObject?: () => Record<string, string> } } }).Netlify?.env;
-  if (netlifyEnv && typeof netlifyEnv.toObject === 'function') {
-    try {
-      const entries = netlifyEnv.toObject();
-      for (const [k, v] of Object.entries(entries)) {
-        if (!base[k] && typeof v === 'string') {
-          base[k] = v;
+  const netlifyEnv = (
+    globalThis as {
+      Netlify?: {
+        env?: {
+          toObject?: () => Record<string, string>;
+          get?: (key: string) => string | undefined;
+        };
+      };
+    }
+  ).Netlify?.env;
+
+  if (netlifyEnv) {
+    if (typeof netlifyEnv.toObject === 'function') {
+      try {
+        const entries = netlifyEnv.toObject();
+        for (const [k, v] of Object.entries(entries)) {
+          if ((!base[k] || !base[k]?.trim()) && typeof v === 'string' && v.trim()) {
+            base[k] = v;
+          }
+        }
+      } catch {
+        // Ignore unavailable Netlify.env.toObject()
+      }
+    }
+    if (typeof netlifyEnv.get === 'function') {
+      for (const k of KNOWN_ENV_KEYS) {
+        if (!base[k] || !base[k]?.trim()) {
+          try {
+            const val = netlifyEnv.get(k);
+            if (typeof val === 'string' && val.trim()) {
+              base[k] = val;
+            }
+          } catch {
+            // Ignore unavailable Netlify.env.get()
+          }
         }
       }
-    } catch {
-      // Ignore unavailable Netlify.env bridge
     }
   }
   return base;
-}
-
-let cachedAdminAuth: ReturnType<typeof getAuth> | null = null;
-function getAdminAuth(): ReturnType<typeof getAuth> {
-  if (!cachedAdminAuth) {
-    const adminApp = getApps().length
-      ? getApp()
-      : initializeApp({ projectId: firebaseConfig.projectId });
-    cachedAdminAuth = getAuth(adminApp);
-  }
-  return cachedAdminAuth;
 }
 
 const portalCache = createPublicPortalCache({
@@ -160,7 +182,7 @@ async function verifyAdminFromRequest(
     return { errorResponse: jsonResponse({ error: 'Missing authentication token.' }, 401) };
   }
   try {
-    const decoded = await getAdminAuth().verifyIdToken(idToken);
+    const decoded = await verifyFirebaseIdToken(idToken, firebaseConfig.projectId);
     const email = (decoded.email ?? '').toLowerCase();
     if (decoded.email_verified !== true || !BOOTSTRAPPED_ADMIN_EMAILS.includes(email)) {
       return {
@@ -191,77 +213,84 @@ function normalizeApiPath(rawUrl: string): string {
 }
 
 export default async function handler(req: Request): Promise<Response> {
-  const apiPath = normalizeApiPath(req.url);
-  const method = req.method.toUpperCase();
+  try {
+    const apiPath = normalizeApiPath(req.url);
+    const method = req.method.toUpperCase();
 
-  if (method === 'GET' && apiPath === '/api/health') {
-    return jsonResponse({ ok: true });
-  }
+    if (method === 'GET' && apiPath === '/api/health') {
+      return jsonResponse({ ok: true, runtime: 'netlify-functions-v2' });
+    }
 
-  if (method === 'GET' && apiPath === '/api/cloudinary/status') {
-    const runtimeEnv = getRuntimeEnv();
-    const missingKeys = getMissingCloudinaryEnvKeys(runtimeEnv);
-    return jsonResponse({
-      configured: missingKeys.length === 0,
-      ...(missingKeys.length > 0 ? { missingKeys } : {}),
-    });
-  }
+    if (method === 'GET' && apiPath === '/api/cloudinary/status') {
+      const runtimeEnv = getRuntimeEnv();
+      const missingKeys = getMissingCloudinaryEnvKeys(runtimeEnv);
+      return jsonResponse({
+        configured: missingKeys.length === 0,
+        ...(missingKeys.length > 0 ? { missingKeys } : {}),
+        runtime: 'netlify-functions-v2',
+      });
+    }
 
-  if (method === 'GET' && apiPath === '/api/public-portal') {
-    try {
-      const result = await portalCache.get();
-      if (result.version !== cachedSnapshotVersion || !cachedSnapshotJson) {
-        cachedSnapshotJson = JSON.stringify(result.value);
-        cachedSnapshotEtag = `"${crypto.createHash('sha1').update(cachedSnapshotJson).digest('hex').slice(0, 16)}"`;
-        cachedSnapshotVersion = result.version;
+    if (method === 'GET' && apiPath === '/api/public-portal') {
+      try {
+        const result = await portalCache.get();
+        if (result.version !== cachedSnapshotVersion || !cachedSnapshotJson) {
+          cachedSnapshotJson = JSON.stringify(result.value);
+          cachedSnapshotEtag = `"${crypto.createHash('sha1').update(cachedSnapshotJson).digest('hex').slice(0, 16)}"`;
+          cachedSnapshotVersion = result.version;
+        }
+        const cacheHeaders = {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'public, max-age=60, s-maxage=120, stale-while-revalidate=600',
+          ETag: cachedSnapshotEtag,
+        };
+        if (req.headers.get('if-none-match') === cachedSnapshotEtag) {
+          return new Response(null, { status: 304, headers: cacheHeaders });
+        }
+        return new Response(cachedSnapshotJson, { status: 200, headers: cacheHeaders });
+      } catch {
+        return jsonResponse(
+          { error: 'School portal data is temporarily busy. Please try again in a moment.' },
+          503
+        );
       }
-      const cacheHeaders = {
-        'Content-Type': 'application/json; charset=utf-8',
-        'Cache-Control': 'public, max-age=60, s-maxage=120, stale-while-revalidate=600',
-        ETag: cachedSnapshotEtag,
+    }
+
+    if (method === 'POST' && apiPath === '/api/public-portal/invalidate') {
+      const authResult = await verifyAdminFromRequest(req);
+      if ('errorResponse' in authResult) return authResult.errorResponse;
+      portalCache.invalidate();
+      cachedSnapshotVersion = -1;
+      cachedSnapshotJson = '';
+      cachedSnapshotEtag = '';
+      return jsonResponse({ invalidated: true });
+    }
+
+    if (method === 'POST' && apiPath === '/api/cloudinary/sign') {
+      const authResult = await verifyAdminFromRequest(req);
+      if ('errorResponse' in authResult) return authResult.errorResponse;
+      const runtimeEnv = getRuntimeEnv();
+      const cloudinaryEnv = readCloudinaryEnv(runtimeEnv);
+      if (!cloudinaryEnv) {
+        const missingKeys = getMissingCloudinaryEnvKeys(runtimeEnv);
+        return jsonResponse(
+          {
+            error: `Server Cloudinary secrets are not configured in Netlify environment variables (missing: ${missingKeys.join(', ')}).`,
+            missingKeys,
+          },
+          503
+        );
+      }
+      const body = (await req.json().catch(() => ({}))) as {
+        resourceType?: unknown;
+        folder?: unknown;
       };
-      if (req.headers.get('if-none-match') === cachedSnapshotEtag) {
-        return new Response(null, { status: 304, headers: cacheHeaders });
+      const resourceType = parseResourceType(body.resourceType);
+      if (!resourceType) {
+        return jsonResponse({ error: 'Invalid resourceType. Expected "image" or "video".' }, 400);
       }
-      return new Response(cachedSnapshotJson, { status: 200, headers: cacheHeaders });
-    } catch {
-      return jsonResponse(
-        { error: 'School portal data is temporarily busy. Please try again in a moment.' },
-        503
-      );
+      return jsonResponse(createSignedUploadParams(cloudinaryEnv, resourceType, body.folder));
     }
-  }
-
-  if (method === 'POST' && apiPath === '/api/public-portal/invalidate') {
-    const authResult = await verifyAdminFromRequest(req);
-    if ('errorResponse' in authResult) return authResult.errorResponse;
-    portalCache.invalidate();
-    cachedSnapshotVersion = -1;
-    cachedSnapshotJson = '';
-    cachedSnapshotEtag = '';
-    return jsonResponse({ invalidated: true });
-  }
-
-  if (method === 'POST' && apiPath === '/api/cloudinary/sign') {
-    const authResult = await verifyAdminFromRequest(req);
-    if ('errorResponse' in authResult) return authResult.errorResponse;
-    const cloudinaryEnv = readCloudinaryEnv(getRuntimeEnv());
-    if (!cloudinaryEnv) {
-      return jsonResponse(
-        { error: 'Server Cloudinary secrets are not configured in Netlify environment variables.' },
-        503
-      );
-    }
-    const body = (await req.json().catch(() => ({}))) as {
-      resourceType?: unknown;
-      folder?: unknown;
-    };
-    const resourceType = parseResourceType(body.resourceType);
-    if (!resourceType) {
-      return jsonResponse({ error: 'Invalid resourceType. Expected "image" or "video".' }, 400);
-    }
-    return jsonResponse(createSignedUploadParams(cloudinaryEnv, resourceType, body.folder));
-  }
 
   if (method === 'POST' && apiPath === '/api/cloudinary/delete') {
     const authResult = await verifyAdminFromRequest(req);
@@ -384,6 +413,7 @@ export default async function handler(req: Request): Promise<Response> {
           let sawQuotaError = false;
           const sources: Array<{ url: string; title?: string }> = [];
 
+          const { GoogleGenAI } = await import('@google/genai');
           for (const attempt of attempts) {
             if (req.signal.aborted) break;
             try {
@@ -483,7 +513,11 @@ export default async function handler(req: Request): Promise<Response> {
     });
   }
 
-  return jsonResponse({ error: 'API route not found.' }, 404);
+    return jsonResponse({ error: 'API route not found.' }, 404);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Unexpected server API error.';
+    return jsonResponse({ error: msg }, 500);
+  }
 }
 
 export const config = {

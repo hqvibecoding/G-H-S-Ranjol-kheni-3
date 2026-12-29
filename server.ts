@@ -4,9 +4,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { initializeApp, getApps, getApp } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
 import { GoogleGenAI } from '@google/genai';
+import { verifyFirebaseIdToken } from './server/firebaseJwtVerify.ts';
 import {
   createSignedDestroyParams,
   createSignedUploadParams,
@@ -66,12 +65,6 @@ const BOOTSTRAPPED_ADMIN_EMAILS = [
   'manjunathanr123456@gmail.com',
 ];
 const PORT = Number(process.env.PORT) || 3000;
-
-// Initialize Firebase Admin strictly with projectId (no IAM required for verifyIdToken)
-const adminApp = getApps().length
-  ? getApp()
-  : initializeApp({ projectId: firebaseConfig.projectId });
-const adminAuth = getAuth(adminApp);
 
 const portalCache = createPublicPortalCache({
   ttlMs: 60_000, // 1 min fresh cache (20,000+ users trigger only 1 Firestore batch/min)
@@ -150,7 +143,7 @@ async function verifyAdminRequest(
 
   let decoded: { uid: string; email?: string; email_verified?: boolean };
   try {
-    decoded = await adminAuth.verifyIdToken(idToken);
+    decoded = await verifyFirebaseIdToken(idToken, firebaseConfig.projectId ?? '');
   } catch {
     res.status(401).json({ error: 'Invalid or expired sign-in session. Please sign in again.' });
     return null;

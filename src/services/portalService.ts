@@ -1298,12 +1298,21 @@ function uploadWithXhr(
 
     xhr.onload = () => {
       if (xhr.status < 200 || xhr.status >= 300) {
+        let cloudinaryMsg = '';
+        try {
+          const parsed = JSON.parse(xhr.responseText) as { error?: { message?: string } };
+          cloudinaryMsg = parsed.error?.message?.trim() ?? '';
+        } catch {
+          /* ignore non-JSON error body */
+        }
         finish(() =>
           reject(
             new Error(
-              label === 'video'
-                ? 'Video upload failed. Check Cloud Name, unsigned Preset, and video size limits.'
-                : 'Cloudinary upload failed. Check Cloud Name and unsigned Upload Preset.'
+              cloudinaryMsg
+                ? `Cloudinary ${label} upload failed (${xhr.status}): ${cloudinaryMsg}`
+                : label === 'video'
+                  ? `Video upload failed (HTTP ${xhr.status}). Check Cloudinary configuration and video size limits.`
+                  : `Cloudinary image upload failed (HTTP ${xhr.status}). Check Cloudinary configuration and try again.`
             )
           )
         );
@@ -1587,11 +1596,18 @@ async function uploadViaSignedCloudinary(
   }
 
   if (!signRes || !signRes.ok) {
+    if (!signRes || signRes.status === 404 || signRes.status === 502 || signRes.status === 503) {
+      cachedServerCloudinaryReady = null;
+    }
     let errMsg = `Server upload signing failed (${signRes?.status ?? 'network'}).`;
     if (signRes) {
       try {
-        const errData = (await signRes.json()) as { error?: string };
-        if (errData.error) errMsg = errData.error;
+        const errData = (await signRes.json()) as { error?: string; missingKeys?: string[] };
+        if (errData.error) {
+          errMsg = errData.error;
+        } else if (Array.isArray(errData.missingKeys) && errData.missingKeys.length > 0) {
+          errMsg = `Missing in server environment: ${errData.missingKeys.join(', ')}`;
+        }
       } catch {
         /* ignore non-JSON body */
       }
@@ -1599,19 +1615,30 @@ async function uploadViaSignedCloudinary(
     throw new Error(errMsg);
   }
 
+  const contentType = signRes.headers.get('content-type') ?? '';
+  if (!contentType.includes('application/json')) {
+    cachedServerCloudinaryReady = false;
+    throw new Error(
+      'Upload signing endpoint (/api/cloudinary/sign) returned HTML instead of JSON. Redeploy latest Netlify Functions.'
+    );
+  }
+
   const signed = (await signRes.json()) as {
-    cloudName: string;
-    apiKey: string;
-    timestamp: number;
-    folder: string;
-    signature: string;
+    cloudName?: string;
+    apiKey?: string;
+    timestamp?: number;
+    folder?: string;
+    signature?: string;
   };
+  if (!signed.cloudName || !signed.apiKey || !signed.signature || !signed.timestamp) {
+    throw new Error('Server upload signature response was incomplete.');
+  }
 
   const formData = new FormData();
   formData.append('file', file);
   formData.append('api_key', signed.apiKey);
   formData.append('timestamp', String(signed.timestamp));
-  formData.append('folder', signed.folder);
+  formData.append('folder', signed.folder ?? (resourceType === 'video' ? 'ghs_school/videos' : 'ghs_school/images'));
   formData.append('signature', signed.signature);
 
   return uploadWithXhr(
@@ -1673,13 +1700,17 @@ export async function uploadPortalImage(
   }
 
   // Prefer secure server-signed Cloudinary upload (API secret stays on server)
-  const serverReady = auth.currentUser ? await checkServerCloudinaryStatus() : false;
+  const serverDetail = auth.currentUser
+    ? await checkServerCloudinaryStatusDetailed(false)
+    : { configured: false };
+  const serverReady = serverDetail.configured;
 
   if (!serverReady && auth.currentUser && !hasCloudinary) {
     const bucketReady = await checkFirebaseStorageBucket();
     if (bucketReady === false) {
+      const reasonSuffix = serverDetail.reason ? ` (${serverDetail.reason})` : '';
       throw new Error(
-        `Upload setup required: add CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY & CLOUDINARY_API_SECRET in AI Studio Settings → Secrets, or enable Firebase Storage.`
+        `Upload setup required${reasonSuffix}. Verify CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY & CLOUDINARY_API_SECRET are configured on the server/Netlify and redeploy.`
       );
     }
   }
@@ -1732,13 +1763,17 @@ export async function uploadPortalVideo(
     throw new Error(fileErr);
   }
 
-  const serverReady = auth.currentUser ? await checkServerCloudinaryStatus() : false;
+  const serverDetail = auth.currentUser
+    ? await checkServerCloudinaryStatusDetailed(false)
+    : { configured: false };
+  const serverReady = serverDetail.configured;
 
   if (!serverReady && auth.currentUser && !hasCloudinary) {
     const bucketReady = await checkFirebaseStorageBucket();
     if (bucketReady === false) {
+      const reasonSuffix = serverDetail.reason ? ` (${serverDetail.reason})` : '';
       throw new Error(
-        `Upload setup required: add CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY & CLOUDINARY_API_SECRET in AI Studio Settings → Secrets, paste a YouTube link, or enable Firebase Storage.`
+        `Upload setup required${reasonSuffix}. Verify CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY & CLOUDINARY_API_SECRET on the server/Netlify (and redeploy), or paste a YouTube link.`
       );
     }
   }

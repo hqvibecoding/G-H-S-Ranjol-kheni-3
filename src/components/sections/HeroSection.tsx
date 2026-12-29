@@ -111,13 +111,18 @@ export function HeroSection({ collegeInfo, loading = false, onExplore }: HeroSec
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_90%_70%_at_75%_25%,rgba(59,130,246,0.16),transparent_65%),radial-gradient(ellipse_75%_60%_at_20%_70%,rgba(99,102,241,0.10),transparent_60%)]" />
         )}
 
-        {/* Left-weighted luminous scrim keeping campus visible while ensuring crisp legibility on mobile & desktop */}
+        {/* Soft top-to-bottom airiness + bottom #F8FAFD mist transition keeping signboard & campus crisp */}
         <div
-          className="absolute inset-0 bg-gradient-to-b from-white/60 via-white/40 to-[#F8FAFD] sm:from-white/50 sm:via-white/25 pointer-events-none"
+          className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-white/25 to-transparent pointer-events-none"
           aria-hidden="true"
         />
         <div
-          className="absolute inset-0 bg-[radial-gradient(ellipse_115%_72%_at_38%_48%,rgba(255,255,255,0.92)_0%,rgba(255,255,255,0.72)_54%,rgba(255,255,255,0.18)_86%)] sm:bg-[radial-gradient(ellipse_78%_66%_at_22%_50%,rgba(255,255,255,0.94)_0%,rgba(255,255,255,0.62)_46%,transparent_78%)] pointer-events-none"
+          className="absolute inset-x-0 bottom-0 h-[44%] bg-gradient-to-t from-[#F8FAFD] via-white/55 to-transparent pointer-events-none"
+          aria-hidden="true"
+        />
+        {/* Left-weighted soft white shadow behind text for crisp readability without washing out the photo */}
+        <div
+          className="absolute inset-0 bg-[radial-gradient(ellipse_105%_52%_at_36%_50%,rgba(255,255,255,0.78)_0%,rgba(255,255,255,0.52)_46%,rgba(255,255,255,0.10)_76%,transparent_94%)] sm:bg-[radial-gradient(ellipse_68%_56%_at_22%_50%,rgba(255,255,255,0.76)_0%,rgba(255,255,255,0.40)_45%,transparent_76%)] pointer-events-none"
           aria-hidden="true"
         />
       </motion.div>

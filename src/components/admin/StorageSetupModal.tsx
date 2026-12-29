@@ -134,58 +134,80 @@ export function StorageSetupModal({
             <strong>Direct photo &amp; video uploads are active!</strong> Your Cloudinary secrets stay safely on the server. Close this popup and upload directly.
           </div>
         ) : (
-          <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 space-y-3">
-            <div className="flex items-start gap-2.5">
-              <CloudUpload className="w-5 h-5 text-indigo-700 shrink-0 mt-0.5" />
-              <div className="space-y-1">
-                <p className="font-semibold text-indigo-950 text-sm">
-                  Add 3 Secrets Once for Direct Uploads
-                </p>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  For security, secrets are kept off the frontend. Add these 3 names in{' '}
-                  <strong>Netlify → Environment variables</strong> (then <strong>Redeploy</strong> the site) or in AI Studio{' '}
-                  <strong>Settings → Secrets</strong>, and click <strong>Verify Now</strong> below:
-                </p>
-              </div>
-            </div>
+          (() => {
+            const diagLower = (serverCloudinaryDiagnostic ?? '').toLowerCase();
+            const isRoutingOrHttpError =
+              diagLower.includes('http ') ||
+              diagLower.includes('html instead of json') ||
+              diagLower.includes('could not reach') ||
+              diagLower.includes('timed out');
+            return (
+              <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 space-y-3">
+                <div className="flex items-start gap-2.5">
+                  <CloudUpload className="w-5 h-5 text-indigo-700 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <p className="font-semibold text-indigo-950 text-sm">
+                      {isRoutingOrHttpError
+                        ? 'Server Upload Endpoint Unavailable'
+                        : 'Add 3 Secrets Once for Direct Uploads'}
+                    </p>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      {isRoutingOrHttpError ? (
+                        <>
+                          The upload server API is not reachable yet on this deployment. Push the latest repository changes to GitHub, verify these 3 exact variable names in{' '}
+                          <strong>Netlify → Environment variables</strong> (All scopes), trigger a fresh{' '}
+                          <strong>Redeploy</strong>, and click <strong>Verify Now</strong> below:
+                        </>
+                      ) : (
+                        <>
+                          For security, secrets are kept off the frontend. Add these 3 exact names in{' '}
+                          <strong>Netlify → Environment variables</strong> (then <strong>Redeploy</strong> the site) or in AI Studio{' '}
+                          <strong>Settings → Secrets</strong>, and click <strong>Verify Now</strong> below:
+                        </>
+                      )}
+                    </p>
+                  </div>
+                </div>
 
-            <div className="space-y-1.5">
-              {SECRET_KEYS.map((key) => (
-                <div
-                  key={key}
-                  className="flex items-center justify-between gap-2 rounded-xl bg-slate-950 text-slate-100 px-3 py-2"
-                >
-                  <code className="text-[11px] font-mono truncate">{key}</code>
+                <div className="space-y-1.5">
+                  {SECRET_KEYS.map((key) => (
+                    <div
+                      key={key}
+                      className="flex items-center justify-between gap-2 rounded-xl bg-slate-950 text-slate-100 px-3 py-2"
+                    >
+                      <code className="text-[11px] font-mono truncate">{key}</code>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(key, key)}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[10px] font-semibold shrink-0"
+                      >
+                        {copiedKey === key ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                        {copiedKey === key ? 'Copied' : 'Copy'}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                {serverCloudinaryDiagnostic && (
+                  <p className="text-[11px] font-medium text-amber-950 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 break-words">
+                    Status: {serverCloudinaryDiagnostic}
+                  </p>
+                )}
+
+                {onRecheckServerCloudinary && (
                   <button
                     type="button"
-                    onClick={() => handleCopy(key, key)}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[10px] font-semibold shrink-0"
+                    onClick={handleRecheckServer}
+                    disabled={recheckingServer}
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-xs sm:text-sm font-semibold disabled:opacity-60"
                   >
-                    {copiedKey === key ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                    {copiedKey === key ? 'Copied' : 'Copy'}
+                    <RefreshCw className={`w-4 h-4 ${recheckingServer ? 'animate-spin' : ''}`} />
+                    {recheckingServer ? 'Checking...' : 'Verify Now'}
                   </button>
-                </div>
-              ))}
-            </div>
-
-            {serverCloudinaryDiagnostic && (
-              <p className="text-[11px] font-medium text-amber-950 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 break-words">
-                Status: {serverCloudinaryDiagnostic}
-              </p>
-            )}
-
-            {onRecheckServerCloudinary && (
-              <button
-                type="button"
-                onClick={handleRecheckServer}
-                disabled={recheckingServer}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-xs sm:text-sm font-semibold disabled:opacity-60"
-              >
-                <RefreshCw className={`w-4 h-4 ${recheckingServer ? 'animate-spin' : ''}`} />
-                {recheckingServer ? 'Checking...' : 'Verify Now'}
-              </button>
-            )}
-          </div>
+                )}
+              </div>
+            );
+          })()
         )}
 
         <p className="text-xs text-slate-500 leading-relaxed px-1">

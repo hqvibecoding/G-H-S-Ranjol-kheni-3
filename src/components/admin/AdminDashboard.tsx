@@ -233,17 +233,18 @@ export function AdminDashboard({
 
   useEffect(() => {
     let active = true;
-    checkServerCloudinaryStatusDetailed()
+    checkServerCloudinaryStatusDetailed(true)
       .then((detail) => {
         if (!active) return;
         setServerCloudinaryReady(detail.configured);
         setServerCloudinaryDiagnostic(detail.configured ? null : (detail.reason ?? null));
-        if (!detail.configured) {
-          return checkFirebaseStorageBucket().then((exists) => {
-            if (active) setFirebaseBucketExists(exists);
-          });
+        if (detail.configured) {
+          setShowStorageSetup(false);
+          return undefined;
         }
-        return undefined;
+        return checkFirebaseStorageBucket().then((exists) => {
+          if (active) setFirebaseBucketExists(exists);
+        });
       })
       .catch(() => {
         /* ignore probe errors */
@@ -261,9 +262,9 @@ export function AdminDashboard({
     const lower = msg.toLowerCase();
     return (
       lower.includes('not enabled yet') ||
-      lower.includes('timed out') ||
-      lower.includes('upload setup') ||
-      lower.includes('secrets') ||
+      lower.includes('upload setup required') ||
+      lower.includes('cloudinary secrets are not') ||
+      lower.includes('missing in server environment') ||
       lower.includes('storage/bucket-not-found')
     );
   };
@@ -283,6 +284,13 @@ export function AdminDashboard({
     showToast('error', formatted);
     if (needsStorageSetup(formatted)) {
       setShowStorageSetup(true);
+      void checkServerCloudinaryStatusDetailed(true).then((detail) => {
+        setServerCloudinaryReady(detail.configured);
+        setServerCloudinaryDiagnostic(detail.configured ? null : (detail.reason ?? null));
+        if (detail.configured) {
+          setShowStorageSetup(false);
+        }
+      });
     }
   };
 
