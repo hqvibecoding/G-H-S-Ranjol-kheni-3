@@ -1,8 +1,10 @@
 import type {
   AcademicResult,
+  AchievementPhoto,
   CollegeEvent,
   CollegeInfo,
   CollegeVideo,
+  DrawingItem,
   FacultyMember,
   SportsAchievement,
   StoryQuoteFont,
@@ -424,13 +426,57 @@ export function resolveVideoThumbnailUrl(
 }
 
 export function sortResultBannersDescending(results: AcademicResult[]): AcademicResult[] {
-  return [...results].sort((a, b) => b.academicYear.localeCompare(a.academicYear));
+  return [...results].sort((a, b) => {
+    if (Boolean(a.isCurrent) !== Boolean(b.isCurrent)) {
+      return a.isCurrent ? -1 : 1;
+    }
+    return b.academicYear.localeCompare(a.academicYear);
+  });
 }
 
 export function getFeaturedResultBanner(results: AcademicResult[]): AcademicResult | null {
   if (results.length === 0) return null;
   const sorted = sortResultBannersDescending(results);
   return sorted.find((r) => r.isCurrent) ?? sorted[0] ?? null;
+}
+
+export function getOrderedResultBanners(results: AcademicResult[]): AcademicResult[] {
+  return sortResultBannersDescending(results);
+}
+
+export function getNextResultBannerIndex(current: number, total: number): number {
+  if (total <= 1) return 0;
+  return (Math.max(0, current) + 1) % total;
+}
+
+export function getPrevResultBannerIndex(current: number, total: number): number {
+  if (total <= 1) return 0;
+  return (Math.max(0, current) - 1 + total) % total;
+}
+
+export function sortDrawings(drawings: DrawingItem[]): DrawingItem[] {
+  return [...drawings].sort((a, b) =>
+    a.displayOrder !== b.displayOrder
+      ? a.displayOrder - b.displayOrder
+      : b.year.localeCompare(a.year)
+  );
+}
+
+export function filterDrawingsByType(
+  drawings: DrawingItem[],
+  filter: 'all' | 'image' | 'video'
+): DrawingItem[] {
+  const ordered = sortDrawings(drawings);
+  if (filter === 'all') return ordered;
+  return ordered.filter((item) => item.mediaType === filter);
+}
+
+export function sortAchievements(achievements: AchievementPhoto[]): AchievementPhoto[] {
+  return [...achievements].sort((a, b) =>
+    a.displayOrder !== b.displayOrder
+      ? a.displayOrder - b.displayOrder
+      : b.year.localeCompare(a.year)
+  );
 }
 
 export interface ResultDescriptionPreview {
@@ -803,6 +849,47 @@ export function validateVideoInput(input: Partial<CollegeVideo>): string | null 
   );
 }
 
+export function validateDrawingInput(input: Partial<DrawingItem>): string | null {
+  const validType = input.mediaType === 'image' || input.mediaType === 'video';
+  return (
+    validateStringRange(input.title, 'Drawing title', 2, 140) ||
+    (!validType ? 'Choose Photo or Video for the drawing item.' : null) ||
+    validateStringRange(input.mediaUrl, input.mediaType === 'video' ? 'Uploaded video' : 'Drawing photo', 5, 1024) ||
+    (!isSafeMediaUrl(input.mediaUrl)
+      ? 'Please upload a valid drawing photo or video from your gallery.'
+      : null) ||
+    ((input.thumbnailUrl ?? '').length > 1024 ? 'Thumbnail URL exceeds 1024 characters.' : null) ||
+    ((input.artistName ?? '').length > 100 ? 'Student/Artist name must be at most 100 characters.' : null) ||
+    ((input.medium ?? '').length > 80 ? 'Class/Medium must be at most 80 characters.' : null) ||
+    ((input.description ?? '').length > 600 ? 'Short description must be at most 600 characters.' : null) ||
+    validateStringRange(input.year, 'Year', 4, 20) ||
+    (typeof input.displayOrder !== 'number' ||
+    Number.isNaN(input.displayOrder) ||
+    input.displayOrder < 0 ||
+    input.displayOrder > 1000
+      ? 'Display order must be between 0 and 1000.'
+      : null)
+  );
+}
+
+export function validateAchievementInput(input: Partial<AchievementPhoto>): string | null {
+  return (
+    validateStringRange(input.title, 'Achievement title', 2, 140) ||
+    validateStringRange(input.photoUrl, 'Achievement photo', 5, 1024) ||
+    (!isSafeMediaUrl(input.photoUrl)
+      ? 'Please upload a valid achievement photo.'
+      : null) ||
+    ((input.description ?? '').length > 600 ? 'Short description must be at most 600 characters.' : null) ||
+    validateStringRange(input.year, 'Year', 4, 20) ||
+    (typeof input.displayOrder !== 'number' ||
+    Number.isNaN(input.displayOrder) ||
+    input.displayOrder < 0 ||
+    input.displayOrder > 1000
+      ? 'Display order must be between 0 and 1000.'
+      : null)
+  );
+}
+
 export function validateStudentInput(input: Partial<StudentMemory>): string | null {
   return (
     validateStringRange(input.fullName, 'Student name', 2, 100) ||
@@ -976,17 +1063,21 @@ export function countSampleRecords(data: {
   events: { isSample?: boolean }[];
   sports: { isSample?: boolean }[];
   videos: { isSample?: boolean }[];
+  drawings?: { isSample?: boolean }[];
+  achievements?: { isSample?: boolean }[];
   students: { isSample?: boolean }[];
   timeline: { isSample?: boolean }[];
 }): number {
-  const count = (arr: { isSample?: boolean }[]) =>
-    arr.reduce((acc, item) => acc + (item.isSample ? 1 : 0), 0);
+  const count = (arr?: { isSample?: boolean }[]) =>
+    (arr ?? []).reduce((acc, item) => acc + (item.isSample ? 1 : 0), 0);
   return (
     count(data.faculty) +
     count(data.academicResults) +
     count(data.events) +
     count(data.sports) +
     count(data.videos) +
+    count(data.drawings) +
+    count(data.achievements) +
     count(data.students) +
     count(data.timeline)
   );
@@ -1185,6 +1276,8 @@ export function isUrlReferencedInPortal(
     events?: { coverImageUrl?: string; galleryImages?: string[] }[];
     sports?: { playerPhotoUrl?: string; awardPhotoUrl?: string }[];
     videos?: { videoUrl?: string; thumbnailUrl?: string }[];
+    drawings?: { mediaUrl?: string; thumbnailUrl?: string }[];
+    achievements?: { photoUrl?: string }[];
     students?: { photoUrl?: string }[];
   }
 ): boolean {
@@ -1218,6 +1311,12 @@ export function isUrlReferencedInPortal(
     return true;
   }
   if (data.videos?.some((v) => matches(v.videoUrl) || matches(v.thumbnailUrl))) {
+    return true;
+  }
+  if (data.drawings?.some((d) => matches(d.mediaUrl) || matches(d.thumbnailUrl))) {
+    return true;
+  }
+  if (data.achievements?.some((a) => matches(a.photoUrl))) {
     return true;
   }
   if (data.students?.some((st) => matches(st.photoUrl))) {

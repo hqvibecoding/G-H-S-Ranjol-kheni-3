@@ -216,6 +216,47 @@ service cloud.firestore {
       && data.updatedAt is timestamp;
     }
 
+    function isValidDrawing(data) {
+      return data.keys().hasAll([
+        'title', 'mediaType', 'mediaUrl', 'year', 'displayOrder',
+        'isSample', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'title', 'mediaType', 'mediaUrl', 'thumbnailUrl', 'artistName',
+        'medium', 'description', 'year', 'displayOrder',
+        'isSample', 'createdAt', 'updatedAt'
+      ])
+      && isStr(data.title, 2, 140)
+      && data.mediaType in ['image', 'video']
+      && isStr(data.mediaUrl, 5, 1024)
+      && (!('thumbnailUrl' in data) || isStr(data.thumbnailUrl, 0, 1024))
+      && (!('artistName' in data) || isStr(data.artistName, 0, 100))
+      && (!('medium' in data) || isStr(data.medium, 0, 80))
+      && (!('description' in data) || isStr(data.description, 0, 600))
+      && isStr(data.year, 4, 20)
+      && isNumRange(data.displayOrder, 0, 1000)
+      && data.isSample is bool
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidAchievement(data) {
+      return data.keys().hasAll([
+        'title', 'photoUrl', 'year', 'displayOrder',
+        'isSample', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'title', 'photoUrl', 'description', 'year', 'displayOrder',
+        'isSample', 'createdAt', 'updatedAt'
+      ])
+      && isStr(data.title, 2, 140)
+      && isStr(data.photoUrl, 5, 1024)
+      && (!('description' in data) || isStr(data.description, 0, 600))
+      && isStr(data.year, 4, 20)
+      && isNumRange(data.displayOrder, 0, 1000)
+      && data.isSample is bool
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
     function isValidStudent(data) {
       return data.keys().hasAll([
         'fullName', 'batchYear', 'stream', 'motivationalMessage',
@@ -385,6 +426,37 @@ service cloud.firestore {
           'year', 'displayOrder', 'isSample', 'updatedAt'
         ]);
       allow delete: if isAdmin() && isValidId(videoId);
+    }
+
+    match /drawings/{drawingId} {
+      allow get: if isValidId(drawingId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(drawingId) && isValidDrawing(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(drawingId) && isValidDrawing(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'mediaType', 'mediaUrl', 'thumbnailUrl', 'artistName',
+          'medium', 'description', 'year', 'displayOrder', 'isSample', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(drawingId);
+    }
+
+    match /achievements/{achievementId} {
+      allow get: if isValidId(achievementId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(achievementId) && isValidAchievement(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(achievementId) && isValidAchievement(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'photoUrl', 'description', 'year', 'displayOrder', 'isSample', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(achievementId);
     }
 
     match /students/{studentId} {

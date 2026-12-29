@@ -16,12 +16,14 @@ import {
   LogIn,
   LogOut,
   Milestone,
+  Palette,
   Plus,
   Save,
   Settings,
   Shield,
   ShieldCheck,
   Trash2,
+  Trophy,
 } from 'lucide-react';
 import {
   auth,
@@ -34,7 +36,9 @@ import {
   clearAllDemoData,
   createEventCategory,
   deleteAcademicResult,
+  deleteAchievement,
   deleteCloudinaryAssets,
+  deleteDrawing,
   deleteEvent,
   deleteEventCategory,
   deleteFaculty,
@@ -45,6 +49,8 @@ import {
   initializeDatabaseWithSampleData,
   saveCollegeInfo,
   upsertAcademicResult,
+  upsertAchievement,
+  upsertDrawing,
   upsertEvent,
   upsertFaculty,
   updateFacultyDisplayOrders,
@@ -91,6 +97,8 @@ import {
 } from '../../utils/portalLogic';
 import { GlassModal } from '../ui/GlassModal';
 import { LazyImage } from '../ui/LazyImage';
+import { AdminAchievementsTab } from './AdminAchievementsTab';
+import { AdminDrawingsTab } from './AdminDrawingsTab';
 import { AdminFacultyOrderList } from './AdminFacultyOrderList';
 import { AdminHeroPreview } from './AdminHeroPreview';
 import { AdminImageField } from './AdminImageField';
@@ -107,6 +115,8 @@ type AdminTab =
   | 'videos'
   | 'results'
   | 'sports'
+  | 'drawings'
+  | 'achievements'
   | 'timeline'
   | 'settings';
 
@@ -985,7 +995,9 @@ export function AdminDashboard({
     { id: 'videos', label: '4. Videos', icon: Film },
     { id: 'results', label: '5. Results', icon: Award },
     { id: 'sports', label: '6. Sports', icon: ShieldCheck },
-    { id: 'timeline', label: '7. History', icon: Milestone },
+    { id: 'drawings', label: '7. Drawings', icon: Palette },
+    { id: 'achievements', label: '8. Achievements', icon: Trophy },
+    { id: 'timeline', label: '9. History', icon: Milestone },
     { id: 'settings', label: 'School Info', icon: Settings },
   ];
 
@@ -2566,7 +2578,78 @@ export function AdminDashboard({
         />
       )}
 
-      {/* STEP 7: HISTORY / TIMELINE MANAGEMENT TAB */}
+      {/* DRAWING GALLERY TAB (PHOTOS & VIDEOS) */}
+      {activeTab === 'drawings' && (
+        <AdminDrawingsTab
+          drawings={portalData.drawings}
+          cloudName={collegeForm.cloudinaryCloudName}
+          uploadPreset={collegeForm.cloudinaryUploadPreset}
+          onDiscardUnsavedUrl={discardUnsavedUrl}
+          onSave={async (item, isNew) => {
+            const cleanup = await upsertDrawing(item, isNew);
+            await onRefreshData(true, true);
+            const toastMsg = formatCloudSyncToast(
+              'Drawing item saved securely.',
+              cleanup,
+              !isNew
+            );
+            showToast(toastMsg.type, toastMsg.message);
+          }}
+          onDelete={(id) =>
+            setConfirmState({
+              title: 'Are you sure?',
+              message: 'Are you sure you want to delete this drawing from both Database & Cloud?',
+              onConfirm: async () => {
+                await deleteWithDemoHandling(
+                  'drawings',
+                  id,
+                  () => deleteDrawing(id),
+                  'Drawing deleted from Database & Cloud.'
+                );
+              },
+            })
+          }
+          onErrorToast={(msg) => showError(msg)}
+          onSuccessToast={(msg) => showToast('success', msg)}
+        />
+      )}
+
+      {/* DEDICATED ACHIEVEMENTS TAB (PHOTOS ONLY) */}
+      {activeTab === 'achievements' && (
+        <AdminAchievementsTab
+          achievements={portalData.achievements}
+          cloudName={collegeForm.cloudinaryCloudName}
+          uploadPreset={collegeForm.cloudinaryUploadPreset}
+          onDiscardUnsavedUrl={discardUnsavedUrl}
+          onSave={async (item, isNew) => {
+            const cleanup = await upsertAchievement(item, isNew);
+            await onRefreshData(true, true);
+            const toastMsg = formatCloudSyncToast(
+              'Achievement photo saved securely.',
+              cleanup,
+              !isNew
+            );
+            showToast(toastMsg.type, toastMsg.message);
+          }}
+          onDelete={(id) =>
+            setConfirmState({
+              title: 'Are you sure?',
+              message: 'Are you sure you want to delete this achievement photo from both Database & Cloud?',
+              onConfirm: async () => {
+                await deleteWithDemoHandling(
+                  'achievements',
+                  id,
+                  () => deleteAchievement(id),
+                  'Achievement photo deleted from Database & Cloud.'
+                );
+              },
+            })
+          }
+          onErrorToast={(msg) => showError(msg)}
+        />
+      )}
+
+      {/* STEP 9: HISTORY / TIMELINE MANAGEMENT TAB */}
       {activeTab === 'timeline' && (
         <div className="space-y-8">
           <form

@@ -1,8 +1,10 @@
 import type {
   AcademicResult,
+  AchievementPhoto,
   CollegeEvent,
   CollegeInfo,
   CollegeVideo,
+  DrawingItem,
   EventCategory,
   FacultyMember,
   PortalData,
@@ -24,6 +26,10 @@ export const ASSET_IMAGES = {
   studentBoyOne: '/src/assets/images/student_boy_one_1797613178104.jpg',
   studentGirlOne: '/src/assets/images/student_girl_one_1797613178497.jpg',
   studentBoyTwo: '/src/assets/images/student_boy_two_1797613178534.jpg',
+  drawingPencil: '/src/assets/images/drawing_pencil_sketch_1798539689477.jpg',
+  drawingWatercolor: '/src/assets/images/drawing_watercolor_nature_1798539689107.jpg',
+  achievementScience: '/src/assets/images/achievement_science_award_1798539690621.jpg',
+  achievementTrophies: '/src/assets/images/achievement_academic_trophy_1798539692052.jpg',
 };
 
 export const SAMPLE_COLLEGE_INFO: CollegeInfo = {
@@ -833,6 +839,84 @@ export const SAMPLE_TIMELINE: TimelineMilestone[] = [
   },
 ];
 
+export const SAMPLE_DRAWINGS: DrawingItem[] = [
+  {
+    id: 'drw_01',
+    title: 'Heritage School Courtyard in Morning Light',
+    mediaType: 'image',
+    mediaUrl: ASSET_IMAGES.drawingPencil,
+    artistName: 'Kiran Patel',
+    medium: 'Charcoal & Graphite · Class 10',
+    description: 'Detailed observational pencil sketch celebrating our arched school doorway and shaded neem courtyard.',
+    year: '2026',
+    displayOrder: 1,
+    isSample: true,
+  },
+  {
+    id: 'drw_02',
+    title: 'Monsoon Morning Hills & Peacock',
+    mediaType: 'image',
+    mediaUrl: ASSET_IMAGES.drawingWatercolor,
+    artistName: 'Kavya Nair',
+    medium: 'Watercolor on Paper · Class 9',
+    description: 'Layered watercolor landscape inspired by the green monsoon hills and morning skies around Bidar.',
+    year: '2026',
+    displayOrder: 2,
+    isSample: true,
+  },
+  {
+    id: 'drw_03',
+    title: 'Campus Heritage Architecture Study',
+    mediaType: 'image',
+    mediaUrl: ASSET_IMAGES.campusHero,
+    artistName: 'Rohan Deshmukh',
+    medium: 'Fine Art Study · Class 8',
+    description: 'Visual reference study captured during the annual school sketching workshop.',
+    year: '2025',
+    displayOrder: 3,
+    isSample: true,
+  },
+];
+
+export const SAMPLE_ACHIEVEMENTS: AchievementPhoto[] = [
+  {
+    id: 'ach_01',
+    title: 'District Merit Certificates & Science Fair Honor',
+    photoUrl: ASSET_IMAGES.achievementScience,
+    description: 'Framed merit certificates, best all-rounder trophy, and robotics science exhibition ribbon awarded to our students.',
+    year: '2026',
+    displayOrder: 1,
+    isSample: true,
+  },
+  {
+    id: 'ach_02',
+    title: 'Annual Academic Excellence Shields',
+    photoUrl: ASSET_IMAGES.achievementTrophies,
+    description: 'Gold and silver scholastic honor plaques presented at the annual recognition ceremony.',
+    year: '2026',
+    displayOrder: 2,
+    isSample: true,
+  },
+  {
+    id: 'ach_03',
+    title: 'Championship Trophy Showcase',
+    photoUrl: ASSET_IMAGES.sportsTrophy,
+    description: 'Inter-school championship honors and medals earned through disciplined team effort.',
+    year: '2025',
+    displayOrder: 3,
+    isSample: true,
+  },
+  {
+    id: 'ach_04',
+    title: 'Annual Honors Convocation Moment',
+    photoUrl: ASSET_IMAGES.eventConvocation,
+    description: 'Celebrating top distinction achievers on stage before parents and faculty.',
+    year: '2025',
+    displayOrder: 4,
+    isSample: true,
+  },
+];
+
 export function getSamplePortalData(): PortalData {
   return {
     collegeInfo: SAMPLE_COLLEGE_INFO,
@@ -842,8 +926,11 @@ export function getSamplePortalData(): PortalData {
     eventCategories: SAMPLE_EVENT_CATEGORIES,
     sports: SAMPLE_SPORTS,
     videos: SAMPLE_VIDEOS,
+    drawings: SAMPLE_DRAWINGS,
+    achievements: SAMPLE_ACHIEVEMENTS,
     students: SAMPLE_STUDENTS,
     timeline: SAMPLE_TIMELINE,
     isCloudInitialized: false,
   };
 }
+

@@ -3,6 +3,8 @@ import { onAuthStateChanged, type User } from 'firebase/auth';
 import { MotionConfig } from 'framer-motion';
 import { Footer } from './components/layout/Footer';
 import { Navbar } from './components/layout/Navbar';
+import { AchievementsSection } from './components/sections/AchievementsSection';
+import { DrawingsSection } from './components/sections/DrawingsSection';
 import { EventsSection } from './components/sections/EventsSection';
 import { FacultySection } from './components/sections/FacultySection';
 import { HeroSection } from './components/sections/HeroSection';
@@ -194,6 +196,16 @@ export default function App() {
 
                 <ResultsSection
                   results={portalData.academicResults}
+                  loading={loading}
+                />
+
+                <AchievementsSection
+                  achievements={portalData.achievements}
+                  loading={loading}
+                />
+
+                <DrawingsSection
+                  drawings={portalData.drawings}
                   loading={loading}
                 />
 

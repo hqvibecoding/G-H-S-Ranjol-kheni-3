@@ -101,6 +101,8 @@ test('buildVerifiedSchoolFallback answers enrollment and faculty questions from 
     videos: [{ title: 'Annual Film', eventName: 'Annual Day', year: '2026', description: 'Highlights' }],
     students: [],
     timeline: [{ year: '1971', title: 'Founded', category: 'Establishment', description: 'School founded' }],
+    drawings: [],
+    achievements: [],
     isCloudInitialized: true,
     fetchedAt: '',
   };

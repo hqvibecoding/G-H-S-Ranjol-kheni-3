@@ -916,4 +916,127 @@ test('filterReplacedCloudinaryUrls and isUrlReferencedInPortal deduplicate deriv
   assert.equal(isUrlReferencedInPortal(thumbUrl, { videos: [{ videoUrl: vidUrl }] }), true);
 });
 
+test('multi-year result banners sort current first then newest year descending and wrap slide indices', async () => {
+  const {
+    getOrderedResultBanners,
+    getNextResultBannerIndex,
+    getPrevResultBannerIndex,
+  } = await import('./portalLogic');
+
+  const mk = (id: string, academicYear: string, isCurrent: boolean): AcademicResult => ({
+    id,
+    academicYear,
+    overallPassPercentage: 98,
+    sciencePassPercentage: 98,
+    commercePassPercentage: 98,
+    artsPassPercentage: 98,
+    distinctionCount: 100,
+    topScoreSummary: `${academicYear} Results`,
+    achievementsNote: 'Notes',
+    isCurrent,
+    isSample: false,
+  });
+
+  const ordered = getOrderedResultBanners([
+    mk('r1', '2021-2022', false),
+    mk('r2', '2024-2025', false),
+    mk('r3', '2023-2024', true),
+    mk('r4', '2022-2023', false),
+  ]);
+
+  assert.deepEqual(
+    ordered.map((r) => r.academicYear),
+    ['2023-2024', '2024-2025', '2022-2023', '2021-2022']
+  );
+
+  assert.equal(getNextResultBannerIndex(3, 4), 0);
+  assert.equal(getPrevResultBannerIndex(0, 4), 3);
+  assert.equal(getNextResultBannerIndex(0, 1), 0);
+});
+
+test('drawings filter, sort, validate, and achievements helpers behave reliably', async () => {
+  const {
+    filterDrawingsByType,
+    validateDrawingInput,
+    sortAchievements,
+    validateAchievementInput,
+    isUrlReferencedInPortal,
+    countSampleRecords,
+  } = await import('./portalLogic');
+
+  const drawings = [
+    {
+      id: 'd2',
+      title: 'Sketch 2',
+      mediaType: 'video' as const,
+      mediaUrl: 'https://res.cloudinary.com/demo/video/upload/ghs_school/videos/draw.mp4',
+      year: '2026',
+      displayOrder: 2,
+      isSample: true,
+    },
+    {
+      id: 'd1',
+      title: 'Sketch 1',
+      mediaType: 'image' as const,
+      mediaUrl: 'https://res.cloudinary.com/demo/image/upload/ghs_school/images/draw.jpg',
+      year: '2025',
+      displayOrder: 1,
+      isSample: false,
+    },
+  ];
+
+  assert.deepEqual(filterDrawingsByType(drawings, 'all').map((d) => d.id), ['d1', 'd2']);
+  assert.deepEqual(filterDrawingsByType(drawings, 'image').map((d) => d.id), ['d1']);
+  assert.deepEqual(filterDrawingsByType(drawings, 'video').map((d) => d.id), ['d2']);
+  assert.equal(validateDrawingInput(drawings[0]), null);
+  assert.ok(validateDrawingInput({ ...drawings[0], mediaUrl: 'javascript:alert(1)' }));
+
+  const achievements = [
+    {
+      id: 'a2',
+      title: 'Award 2',
+      photoUrl: 'https://res.cloudinary.com/demo/image/upload/ghs_school/images/a2.jpg',
+      year: '2025',
+      displayOrder: 2,
+      isSample: true,
+    },
+    {
+      id: 'a1',
+      title: 'Award 1',
+      photoUrl: 'https://res.cloudinary.com/demo/image/upload/ghs_school/images/a1.jpg',
+      year: '2026',
+      displayOrder: 1,
+      isSample: false,
+    },
+  ];
+
+  assert.deepEqual(sortAchievements(achievements).map((a) => a.id), ['a1', 'a2']);
+  assert.equal(validateAchievementInput(achievements[0]), null);
+  assert.ok(validateAchievementInput({ ...achievements[0], photoUrl: '' }));
+
+  assert.equal(
+    isUrlReferencedInPortal(drawings[0].mediaUrl, { drawings }),
+    true
+  );
+  assert.equal(
+    isUrlReferencedInPortal(achievements[0].photoUrl, { achievements }),
+    true
+  );
+  assert.equal(
+    countSampleRecords({
+      faculty: [],
+      academicResults: [],
+      events: [],
+      sports: [],
+      videos: [],
+      drawings,
+      achievements,
+      students: [],
+      timeline: [],
+    }),
+    2
+  );
+});
+
+
 

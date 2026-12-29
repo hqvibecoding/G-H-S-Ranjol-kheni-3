@@ -119,6 +119,30 @@ export function Footer({
                 </li>
                 <li>
                   <a
+                    href="#achievements"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onNavigateSection('achievements');
+                    }}
+                    className="inline-flex items-center gap-1.5 hover:text-blue-800 hover:translate-x-0.5 transition-all duration-200"
+                  >
+                    Achievements Gallery
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="#drawings"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onNavigateSection('drawings');
+                    }}
+                    className="inline-flex items-center gap-1.5 hover:text-blue-800 hover:translate-x-0.5 transition-all duration-200"
+                  >
+                    Drawing Gallery
+                  </a>
+                </li>
+                <li>
+                  <a
                     href="#videos"
                     onClick={(e) => {
                       e.preventDefault();

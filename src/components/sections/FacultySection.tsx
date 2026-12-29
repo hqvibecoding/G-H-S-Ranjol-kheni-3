@@ -51,13 +51,13 @@ function FacultyRow({
   onSelect,
 }: FacultyRowProps) {
   const rowRef = useRef<HTMLElement | null>(null);
-  const isInView = useInView(rowRef, { once: false, amount: 0.12 });
+  const isInView = useInView(rowRef, { once: true, amount: 0.12 });
 
   const alignment = getFacultyAlignment(index);
   const isRight = alignment === 'right';
   const offset = isDesktop ? desktopCenterOffset : mobileCenterOffset;
   const startOffsetX = isRight ? -offset : offset;
-  const textRevealDelay = isDesktop ? 0.34 : 0.24;
+  const textRevealDelay = isDesktop ? 0.18 : 0.12;
 
   return (
     <article
@@ -94,7 +94,7 @@ function FacultyRow({
                   : { opacity: 0, x: startOffsetX }
             }
             transition={{
-              duration: isInView ? (isDesktop ? 0.92 : 0.78) : 0.32,
+              duration: isInView ? (isDesktop ? 0.62 : 0.48) : 0.2,
               ease: [0.16, 1, 0.3, 1],
             }}
             className="relative flex flex-col items-center group"
@@ -324,7 +324,7 @@ export function FacultySection({ faculty, loading }: FacultySectionProps) {
           </div>
 
           <div
-            className="flex flex-wrap sm:flex-nowrap items-center gap-1 p-1 rounded-xl bg-slate-200/70 border border-slate-200/80 max-w-full w-full sm:w-fit"
+            className="flex flex-nowrap items-center gap-1 p-1 rounded-xl bg-slate-200/70 border border-slate-200/80 max-w-full w-fit overflow-x-auto hide-scrollbar scroll-smooth snap-x snap-proximity touch-pan-x"
             role="tablist"
             aria-label="Filter staff by role"
             data-testid="staff-role-filter"
@@ -337,8 +337,15 @@ export function FacultySection({ faculty, loading }: FacultySectionProps) {
                   type="button"
                   role="tab"
                   aria-selected={isSelected}
-                  onClick={() => handleLevelChange(level)}
-                  className={`px-3.5 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                  onClick={(e) => {
+                    handleLevelChange(level);
+                    e.currentTarget.scrollIntoView({
+                      behavior: 'smooth',
+                      inline: 'center',
+                      block: 'nearest',
+                    });
+                  }}
+                  className={`px-3.5 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 snap-start cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
                     isSelected
                       ? 'bg-white text-slate-950 shadow-sm'
                       : 'text-slate-600 hover:text-slate-900'

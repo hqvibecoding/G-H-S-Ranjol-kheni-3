@@ -168,6 +168,36 @@ export interface TimelineMilestone {
   updatedAt?: string;
 }
 
+export type DrawingMediaType = 'image' | 'video';
+
+export interface DrawingItem {
+  id: string;
+  title: string;
+  mediaType: DrawingMediaType;
+  mediaUrl: string;
+  thumbnailUrl?: string;
+  artistName?: string;
+  medium?: string;
+  description?: string;
+  year: string;
+  displayOrder: number;
+  isSample: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface AchievementPhoto {
+  id: string;
+  title: string;
+  photoUrl: string;
+  description?: string;
+  year: string;
+  displayOrder: number;
+  isSample: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface AdminUser {
   uid: string;
   email: string;
@@ -183,7 +213,10 @@ export interface PortalData {
   eventCategories: EventCategory[];
   sports: SportsAchievement[];
   videos: CollegeVideo[];
+  drawings: DrawingItem[];
+  achievements: AchievementPhoto[];
   students: StudentMemory[];
   timeline: TimelineMilestone[];
   isCloudInitialized: boolean;
 }
+

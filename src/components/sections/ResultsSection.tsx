@@ -1,10 +1,20 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { Award, Calendar, Download, Maximize2, X } from 'lucide-react';
+import {
+  Award,
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Maximize2,
+  X,
+} from 'lucide-react';
 import type { AcademicResult } from '../../types/portal';
 import { downloadMediaFile } from '../../utils/downloadMedia';
 import {
-  getFeaturedResultBanner,
+  getNextResultBannerIndex,
+  getOrderedResultBanners,
+  getPrevResultBannerIndex,
   getResultDescriptionPreview,
 } from '../../utils/portalLogic';
 import { GlassModal } from '../ui/GlassModal';
@@ -17,16 +27,36 @@ interface ResultsSectionProps {
 
 export function ResultsSection({ results, loading }: ResultsSectionProps) {
   const prefersReducedMotion = useReducedMotion();
-  const [selectedBanner, setSelectedBanner] = useState<AcademicResult | null>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [slideDirection, setSlideDirection] = useState<1 | -1>(1);
+  const [selectedBannerIndex, setSelectedBannerIndex] = useState<number | null>(null);
   const [controlsRevealed, setControlsRevealed] = useState(false);
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   const [isFirstLineOverflowing, setIsFirstLineOverflowing] = useState(false);
   const summaryPreviewRef = useRef<HTMLParagraphElement | null>(null);
 
-  const featuredBanner = useMemo(
-    () => getFeaturedResultBanner(results),
+  const orderedBanners = useMemo(
+    () => getOrderedResultBanners(results),
     [results]
   );
+
+  useEffect(() => {
+    if (orderedBanners.length === 0) {
+      setActiveIndex(0);
+      setSelectedBannerIndex(null);
+      return;
+    }
+    setActiveIndex((prev) => Math.min(prev, orderedBanners.length - 1));
+    setSelectedBannerIndex((prev) =>
+      prev === null ? null : Math.min(prev, orderedBanners.length - 1)
+    );
+  }, [orderedBanners.length]);
+
+  const featuredBanner = orderedBanners[activeIndex] ?? null;
+  const selectedBanner =
+    selectedBannerIndex !== null ? orderedBanners[selectedBannerIndex] ?? null : null;
+
+  const hasMultiple = orderedBanners.length > 1;
 
   const summaryText = featuredBanner
     ? (featuredBanner.shortDescription ?? '').trim() ||
@@ -70,6 +100,43 @@ export function ResultsSection({ results, loading }: ResultsSectionProps) {
     return () => observer.disconnect();
   }, [descriptionExpanded, summaryPreview.firstLine, summaryPreview.hasExtraLines]);
 
+  const goToIndex = (nextIdx: number) => {
+    if (orderedBanners.length <= 1 || nextIdx === activeIndex) return;
+    setSlideDirection(nextIdx > activeIndex ? 1 : -1);
+    setActiveIndex(nextIdx);
+  };
+
+  const handlePrev = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    if (!hasMultiple) return;
+    setSlideDirection(-1);
+    setActiveIndex((prev) => getPrevResultBannerIndex(prev, orderedBanners.length));
+  };
+
+  const handleNext = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    if (!hasMultiple) return;
+    setSlideDirection(1);
+    setActiveIndex((prev) => getNextResultBannerIndex(prev, orderedBanners.length));
+  };
+
+  useEffect(() => {
+    if (selectedBannerIndex === null) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight' && hasMultiple) {
+        setSelectedBannerIndex((prev) =>
+          prev === null ? null : getNextResultBannerIndex(prev, orderedBanners.length)
+        );
+      } else if (e.key === 'ArrowLeft' && hasMultiple) {
+        setSelectedBannerIndex((prev) =>
+          prev === null ? null : getPrevResultBannerIndex(prev, orderedBanners.length)
+        );
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedBannerIndex, hasMultiple, orderedBanners.length]);
+
   useEffect(() => {
     if (!controlsRevealed || selectedBanner) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -95,17 +162,52 @@ export function ResultsSection({ results, loading }: ResultsSectionProps) {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 'some' }}
           transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-          className="max-w-2xl space-y-2.5 sm:space-y-3 mb-10 sm:mb-12"
+          className="flex flex-col md:flex-row md:items-end justify-between gap-5 mb-8 sm:mb-10"
         >
-          <p className="text-[11px] sm:text-xs font-medium uppercase tracking-widest text-blue-800">
-            Board Examination Highlight
-          </p>
-          <h2 className="font-display section-headline-single font-semibold text-slate-950">
-            Academic Results
-          </h2>
-          <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-            Tap the result banner image to show Full View and Download HD options.
-          </p>
+          <div className="max-w-2xl space-y-2.5 sm:space-y-3">
+            <p className="text-[11px] sm:text-xs font-medium uppercase tracking-widest text-blue-800">
+              Board Examination Archive
+            </p>
+            <h2 className="font-display section-headline-single font-semibold text-slate-950">
+              Academic Results
+            </h2>
+            <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+              {hasMultiple
+                ? `Slide through ${orderedBanners.length} academic years, or tap the banner for Full View and Download HD options.`
+                : 'Tap the result banner image to show Full View and Download HD options.'}
+            </p>
+          </div>
+
+          {/* Year Slide Selector Tabs when multiple years exist */}
+          {hasMultiple && (
+            <div
+              className="flex items-center gap-1 p-1 rounded-xl bg-slate-200/70 max-w-full overflow-x-auto hide-scrollbar self-start md:self-auto"
+              role="tablist"
+              aria-label="Select result year"
+              data-testid="results-year-tabs"
+            >
+              {orderedBanners.map((item, idx) => {
+                const isSelected = idx === activeIndex;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    data-testid={`results-year-tab-${idx}`}
+                    onClick={() => goToIndex(idx)}
+                    className={`px-3.5 py-2 rounded-lg text-xs font-medium font-mono-tabular transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                      isSelected
+                        ? 'bg-white text-slate-950 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {item.academicYear}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </motion.div>
 
         {loading ? (
@@ -135,32 +237,76 @@ export function ResultsSection({ results, loading }: ResultsSectionProps) {
             data-testid="results-featured-banner"
           >
             <div className="relative w-full rounded-3xl overflow-hidden bg-white border border-white/95 shadow-[inset_0_1px_0_rgba(255,255,255,1),0_32px_68px_-20px_rgba(15,23,42,0.28),0_16px_32px_-14px_rgba(30,64,175,0.14)] -translate-y-1 transition-[transform,box-shadow] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-2 hover:shadow-[inset_0_1px_0_rgba(255,255,255,1),0_42px_80px_-22px_rgba(15,23,42,0.34),0_20px_40px_-14px_rgba(30,64,175,0.18)]">
-              <div className="relative w-full bg-slate-50/70">
-                <button
-                  type="button"
-                  data-testid="results-banner-image-btn"
-                  aria-expanded={controlsRevealed}
-                  onClick={() => setControlsRevealed((prev) => !prev)}
-                  aria-label={
-                    controlsRevealed
-                      ? `Hide actions for ${featuredBanner.academicYear} result banner`
-                      : `Show full view and download options for ${featuredBanner.academicYear} result banner`
-                  }
-                  className="relative block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 cursor-pointer"
-                >
-                  <div className="relative w-full overflow-hidden bg-gradient-to-b from-slate-50 via-white to-slate-100/60">
-                    <LazyImage
-                      src={featuredBanner.bannerImageUrl}
-                      alt={`${featuredBanner.academicYear} result banner`}
-                      imgWidth={1440}
-                      fallbackType="campus"
-                      fallbackName={`Results ${featuredBanner.academicYear}`}
-                      wrapperClassName="w-full"
-                      loadingMinHeightClass="min-h-[220px] sm:min-h-[340px]"
-                      className="block w-full h-auto max-h-[85vh] object-contain mx-auto transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.01]"
-                    />
-                  </div>
-                </button>
+              <div className="relative w-full bg-slate-50/70 overflow-hidden">
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.div
+                    key={featuredBanner.id}
+                    initial={
+                      prefersReducedMotion
+                        ? { opacity: 0 }
+                        : { opacity: 0, x: slideDirection * 32 }
+                    }
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={
+                      prefersReducedMotion
+                        ? { opacity: 0 }
+                        : { opacity: 0, x: slideDirection * -32 }
+                    }
+                    transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+                  >
+                    <button
+                      type="button"
+                      data-testid="results-banner-image-btn"
+                      aria-expanded={controlsRevealed}
+                      onClick={() => setControlsRevealed((prev) => !prev)}
+                      aria-label={
+                        controlsRevealed
+                          ? `Hide actions for ${featuredBanner.academicYear} result banner`
+                          : `Show full view and download options for ${featuredBanner.academicYear} result banner`
+                      }
+                      className="relative block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 cursor-pointer"
+                    >
+                      <div className="relative w-full overflow-hidden bg-gradient-to-b from-slate-50 via-white to-slate-100/60">
+                        <LazyImage
+                          src={featuredBanner.bannerImageUrl}
+                          alt={`${featuredBanner.academicYear} result banner`}
+                          imgWidth={1440}
+                          fallbackType="campus"
+                          fallbackName={`Results ${featuredBanner.academicYear}`}
+                          wrapperClassName="w-full"
+                          loadingMinHeightClass="min-h-[220px] sm:min-h-[340px]"
+                          className="block w-full h-auto max-h-[82vh] object-contain mx-auto transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.01]"
+                        />
+                      </div>
+                    </button>
+                  </motion.div>
+                </AnimatePresence>
+
+                {/* Subtle Round Glass Slide Controls when 2+ years are uploaded */}
+                {hasMultiple && (
+                  <>
+                    <button
+                      type="button"
+                      data-testid="results-prev-btn"
+                      aria-label="Previous year result"
+                      title="Previous Year"
+                      onClick={handlePrev}
+                      className="absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 z-20 inline-flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-slate-950/40 hover:bg-slate-950/70 text-white backdrop-blur-xl border border-white/50 shadow-[0_10px_24px_rgba(15,23,42,0.35)] transition-all duration-200 hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white cursor-pointer"
+                    >
+                      <ChevronLeft className="w-5 h-5" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="results-next-btn"
+                      aria-label="Next year result"
+                      title="Next Year"
+                      onClick={handleNext}
+                      className="absolute right-3 sm:right-4 top-1/2 -translate-y-1/2 z-20 inline-flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-slate-950/40 hover:bg-slate-950/70 text-white backdrop-blur-xl border border-white/50 shadow-[0_10px_24px_rgba(15,23,42,0.35)] transition-all duration-200 hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white cursor-pointer"
+                    >
+                      <ChevronRight className="w-5 h-5" aria-hidden="true" />
+                    </button>
+                  </>
+                )}
 
                 {/* Full View & Download HD remain hidden until the user clicks/taps the image */}
                 <AnimatePresence>
@@ -180,7 +326,7 @@ export function ResultsSection({ results, loading }: ResultsSectionProps) {
                         title="Full View"
                         onClick={(e) => {
                           e.stopPropagation();
-                          setSelectedBanner(featuredBanner);
+                          setSelectedBannerIndex(activeIndex);
                         }}
                         className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-slate-950/48 hover:bg-slate-950/72 text-white backdrop-blur-2xl border border-white/60 shadow-[0_10px_28px_rgba(15,23,42,0.42),inset_0_1px_0_rgba(255,255,255,0.65)] transition-all duration-200 hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white cursor-pointer"
                       >
@@ -225,24 +371,36 @@ export function ResultsSection({ results, loading }: ResultsSectionProps) {
               </div>
 
               <div className="p-5 sm:p-7 flex flex-col gap-2 bg-white border-t border-slate-100">
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1.5 font-mono-tabular font-semibold text-slate-900">
-                    <Calendar className="w-3.5 h-3.5 text-blue-700" aria-hidden="true" />
-                    {featuredBanner.academicYear}
-                  </span>
-                  {featuredBanner.isCurrent && (
-                    <>
-                      <span className="text-slate-300" aria-hidden="true">·</span>
-                      <span className="inline-flex items-center gap-1 font-medium text-blue-800">
-                        <Award className="w-3.5 h-3.5" aria-hidden="true" />
-                        Featured Result
-                      </span>
-                    </>
-                  )}
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-mono-tabular font-semibold text-slate-900">
+                      <Calendar className="w-3.5 h-3.5 text-blue-700" aria-hidden="true" />
+                      {featuredBanner.academicYear}
+                    </span>
+                    {featuredBanner.isCurrent && (
+                      <>
+                        <span className="text-slate-300" aria-hidden="true">·</span>
+                        <span className="inline-flex items-center gap-1 font-medium text-blue-800">
+                          <Award className="w-3.5 h-3.5" aria-hidden="true" />
+                          Latest Result
+                        </span>
+                      </>
+                    )}
+                    {hasMultiple && (
+                      <>
+                        <span className="text-slate-300" aria-hidden="true">·</span>
+                        <span className="font-mono-tabular text-slate-500">
+                          {activeIndex + 1} / {orderedBanners.length}
+                        </span>
+                      </>
+                    )}
+                  </div>
                 </div>
+
                 <h3 className="font-display text-2xl sm:text-3xl font-semibold text-slate-950 leading-tight">
                   Academic Results · {featuredBanner.academicYear}
                 </h3>
+
                 {summaryPreview.firstLine && (
                   descriptionExpanded ? (
                     <div className="max-w-3xl">
@@ -296,10 +454,10 @@ export function ResultsSection({ results, loading }: ResultsSectionProps) {
         )}
       </div>
 
-      {/* Full-Screen Banner Zoom Modal */}
+      {/* Full-Screen Banner Zoom Modal with Previous/Next Year navigation */}
       <GlassModal
         open={Boolean(selectedBanner)}
-        onClose={() => setSelectedBanner(null)}
+        onClose={() => setSelectedBannerIndex(null)}
         title={
           selectedBanner
             ? `Academic Results · ${selectedBanner.academicYear}`
@@ -307,9 +465,9 @@ export function ResultsSection({ results, loading }: ResultsSectionProps) {
         }
         maxWidthClass="max-w-5xl"
       >
-        {selectedBanner && (
+        {selectedBanner && selectedBannerIndex !== null && (
           <div className="space-y-4">
-            <div className="rounded-2xl overflow-hidden bg-slate-100 border border-slate-200">
+            <div className="relative rounded-2xl overflow-hidden bg-slate-100 border border-slate-200">
               <LazyImage
                 src={selectedBanner.bannerImageUrl}
                 alt={`${selectedBanner.academicYear} result banner`}
@@ -320,6 +478,34 @@ export function ResultsSection({ results, loading }: ResultsSectionProps) {
                 loadingMinHeightClass="min-h-[240px] sm:min-h-[380px]"
                 className="block w-full h-auto max-h-[76vh] object-contain mx-auto bg-slate-950/5"
               />
+              {hasMultiple && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Previous year banner"
+                    onClick={() =>
+                      setSelectedBannerIndex((prev) =>
+                        prev === null ? null : getPrevResultBannerIndex(prev, orderedBanners.length)
+                      )
+                    }
+                    className="absolute left-3 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-10 h-10 rounded-full bg-slate-950/55 hover:bg-slate-950/80 text-white backdrop-blur-md border border-white/40 transition-colors cursor-pointer"
+                  >
+                    <ChevronLeft className="w-5 h-5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Next year banner"
+                    onClick={() =>
+                      setSelectedBannerIndex((prev) =>
+                        prev === null ? null : getNextResultBannerIndex(prev, orderedBanners.length)
+                      )
+                    }
+                    className="absolute right-3 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-10 h-10 rounded-full bg-slate-950/55 hover:bg-slate-950/80 text-white backdrop-blur-md border border-white/40 transition-colors cursor-pointer"
+                  >
+                    <ChevronRight className="w-5 h-5" aria-hidden="true" />
+                  </button>
+                </>
+              )}
             </div>
 
             <div className="flex items-start justify-between gap-4">
@@ -328,6 +514,14 @@ export function ResultsSection({ results, loading }: ResultsSectionProps) {
                   <span className="font-mono-tabular font-semibold text-blue-800">
                     {selectedBanner.academicYear}
                   </span>
+                  {hasMultiple && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono-tabular">
+                        {selectedBannerIndex + 1} / {orderedBanners.length}
+                      </span>
+                    </>
+                  )}
                   {selectedBanner.topScoreSummary && (
                     <>
                       <span aria-hidden="true">·</span>

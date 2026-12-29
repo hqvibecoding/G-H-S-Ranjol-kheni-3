@@ -14,6 +14,8 @@ const NAV_ITEMS = [
   { id: 'events', label: 'Events' },
   { id: 'sports', label: 'Sports' },
   { id: 'results', label: 'Results' },
+  { id: 'achievements', label: 'Achievements' },
+  { id: 'drawings', label: 'Drawings' },
   { id: 'videos', label: 'Videos' },
 ];
 
@@ -63,7 +65,7 @@ export function Navbar({
         {!isAdminView ? (
           <nav
             aria-label="Primary sections"
-            className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600"
+            className="hidden md:flex items-center gap-4 lg:gap-6 text-xs lg:text-sm font-medium text-slate-600"
           >
             {NAV_ITEMS.map((item) => (
               <a

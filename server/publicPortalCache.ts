@@ -24,6 +24,8 @@ export interface PublicPortalPayload {
   eventCategories: Record<string, unknown>[];
   sports: Record<string, unknown>[];
   videos: Record<string, unknown>[];
+  drawings: Record<string, unknown>[];
+  achievements: Record<string, unknown>[];
   students: Record<string, unknown>[];
   timeline: Record<string, unknown>[];
   isCloudInitialized: boolean;
@@ -145,6 +147,8 @@ export async function fetchPublicPortalFromFirestoreRest(
     categoriesRes,
     sportsRes,
     videosRes,
+    drawingsRes,
+    achievementsRes,
     timelineRes,
   ] = await Promise.all([
     fetchJsonWithTimeout(`${baseUrl}/meta/seedStatus`),
@@ -155,6 +159,8 @@ export async function fetchPublicPortalFromFirestoreRest(
     runCollectionQuery(baseUrl, 'eventCategories', 40),
     runCollectionQuery(baseUrl, 'sports', 60),
     runCollectionQuery(baseUrl, 'videos', 50),
+    runCollectionQuery(baseUrl, 'drawings', 80),
+    runCollectionQuery(baseUrl, 'achievements', 80),
     runCollectionQuery(baseUrl, 'timeline', 60),
   ]);
 
@@ -185,6 +191,8 @@ export async function fetchPublicPortalFromFirestoreRest(
     eventCategories: sortByNumberField(categoriesRes.docs, 'displayOrder'),
     sports: sportsRes.docs,
     videos: sortByNumberField(videosRes.docs, 'displayOrder'),
+    drawings: sortByNumberField(drawingsRes.docs, 'displayOrder'),
+    achievements: sortByNumberField(achievementsRes.docs, 'displayOrder'),
     // Public endpoint never exposes unconsented student records
     students: [],
     timeline: sortByNumberField(timelineRes.docs, 'sortYear'),
