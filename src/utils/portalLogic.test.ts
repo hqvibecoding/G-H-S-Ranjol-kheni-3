@@ -859,3 +859,61 @@ test('teacher subject presets contain the 6 required school subjects and show st
   assert.equal(isPresetTeacherSubject('Mid-Day Meal Cook'), false);
   assert.equal(isPresetTeacherSubject(''), false);
 });
+
+test('deriveCloudinaryVideoThumbnail and resolveVideoThumbnailUrl extract video frame automatically', async () => {
+  const { deriveCloudinaryVideoThumbnail, resolveVideoThumbnailUrl } = await import('./portalLogic');
+
+  const sampleMp4 = 'https://res.cloudinary.com/dbh6bcpa9/video/upload/v1798489349/ghs_school/videos/annual_day.mp4';
+  const expectedThumb = 'https://res.cloudinary.com/dbh6bcpa9/video/upload/f_jpg,q_auto,w_960,c_limit/v1798489349/ghs_school/videos/annual_day.jpg';
+
+  assert.equal(deriveCloudinaryVideoThumbnail(sampleMp4), expectedThumb);
+
+  const transformedWebm = 'https://res.cloudinary.com/dbh6bcpa9/video/upload/f_auto,q_auto/ghs_school/videos/sports.webm';
+  assert.equal(
+    deriveCloudinaryVideoThumbnail(transformedWebm),
+    'https://res.cloudinary.com/dbh6bcpa9/video/upload/f_jpg,q_auto,w_960,c_limit/ghs_school/videos/sports.jpg'
+  );
+
+  // Even if an old thumbnailUrl was saved on a Cloudinary video, direct Cloudinary frame takes priority cleanly
+  assert.equal(
+    resolveVideoThumbnailUrl({ videoUrl: sampleMp4, thumbnailUrl: '' }),
+    expectedThumb
+  );
+  // Direct non-Cloudinary MP4 returns undefined so UI can render <video #t=0.5> live frame
+  assert.equal(
+    resolveVideoThumbnailUrl({ videoUrl: 'https://cdn.example.com/clip.mp4', thumbnailUrl: '' }),
+    undefined
+  );
+  // Unsafe schemes are rejected
+  assert.equal(deriveCloudinaryVideoThumbnail('javascript:alert(1)'), undefined);
+});
+
+test('filterReplacedCloudinaryUrls and isUrlReferencedInPortal deduplicate derived video thumbnails sharing the same publicId', async () => {
+  const { filterReplacedCloudinaryUrls, getManagedCloudinaryAssetKey, isUrlReferencedInPortal } =
+    await import('./portalLogic');
+
+  const vidUrl = 'https://res.cloudinary.com/dbh6bcpa9/video/upload/v1798489349/ghs_school/videos/annual_day.mp4';
+  const thumbUrl = 'https://res.cloudinary.com/dbh6bcpa9/video/upload/f_jpg,q_auto,w_960,c_limit/v1798489349/ghs_school/videos/annual_day.jpg';
+  const oldSeparateImageThumb = 'https://res.cloudinary.com/dbh6bcpa9/image/upload/v1798489000/ghs_school/images/old_poster.webp';
+
+  assert.equal(getManagedCloudinaryAssetKey(vidUrl), 'video:ghs_school/videos/annual_day');
+  assert.equal(getManagedCloudinaryAssetKey(thumbUrl), 'video:ghs_school/videos/annual_day');
+  assert.equal(getManagedCloudinaryAssetKey(oldSeparateImageThumb), 'image:ghs_school/images/old_poster');
+
+  // If the video URL stays, removing or changing the derived thumb URL MUST NOT mark the video asset for deletion
+  assert.deepEqual(filterReplacedCloudinaryUrls([vidUrl, thumbUrl], [vidUrl]), []);
+
+  // Replacing with a new separate image poster DOES mark the old separate poster for cleanup
+  assert.deepEqual(
+    filterReplacedCloudinaryUrls([vidUrl, oldSeparateImageThumb], [vidUrl, thumbUrl]),
+    [oldSeparateImageThumb]
+  );
+
+  // Deleting the whole video deduplicates vidUrl + thumbUrl to a single deletion call
+  assert.deepEqual(filterReplacedCloudinaryUrls([vidUrl, thumbUrl], []), [vidUrl]);
+
+  // Derived thumbnail is recognized as referenced when parent video URL is saved
+  assert.equal(isUrlReferencedInPortal(thumbUrl, { videos: [{ videoUrl: vidUrl }] }), true);
+});
+
+

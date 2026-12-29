@@ -25,6 +25,7 @@ import {
   storage,
 } from '../firebase';
 import { getSamplePortalData } from '../data/sampleData';
+import { filterReplacedCloudinaryUrls, getManagedCloudinaryAssetKey } from '../utils/portalLogic';
 import type {
   AcademicResult,
   AdminUser,
@@ -119,7 +120,20 @@ export function isManagedCloudinaryUrl(rawUrl: string): boolean {
  * Never runs before Firestore writes/deletes succeed, preventing broken links.
  */
 export async function deleteCloudinaryAssets(urls: string[]): Promise<CloudinaryCleanupResult> {
-  const unique = Array.from(new Set(urls.map((u) => u.trim()).filter(isManagedCloudinaryUrl)));
+  const seenKeys = new Set<string>();
+  const unique: string[] = [];
+  for (const raw of urls) {
+    const trimmed = raw.trim();
+    if (!trimmed || !isManagedCloudinaryUrl(trimmed)) continue;
+    const assetKey = getManagedCloudinaryAssetKey(trimmed);
+    if (assetKey) {
+      if (seenKeys.has(assetKey)) continue;
+      seenKeys.add(assetKey);
+    } else if (unique.includes(trimmed)) {
+      continue;
+    }
+    unique.push(trimmed);
+  }
   if (unique.length === 0) return EMPTY_CLEANUP;
   const user = auth.currentUser;
   if (!user) {
@@ -189,10 +203,9 @@ export async function cleanupReplacedCloudinaryUrls(
   previousUrls: string[],
   nextUrls: string[]
 ): Promise<CloudinaryCleanupResult> {
-  const nextSet = new Set(nextUrls.map((u) => u.trim()).filter(Boolean));
-  const removed = previousUrls
-    .map((u) => u.trim())
-    .filter((u) => Boolean(u) && !nextSet.has(u) && isManagedCloudinaryUrl(u));
+  const removed = filterReplacedCloudinaryUrls(previousUrls, nextUrls).filter(
+    isManagedCloudinaryUrl
+  );
   if (removed.length === 0) return EMPTY_CLEANUP;
   return deleteCloudinaryAssets(removed);
 }
@@ -1754,7 +1767,7 @@ export async function uploadPortalVideo(
   const hasCloudinary = Boolean(cloudName?.trim() && uploadPreset?.trim());
   if (!auth.currentUser && !hasCloudinary) {
     throw new Error(
-      'Please sign in with the authorized school Google Admin account to upload videos securely, or paste a YouTube link.'
+      'Please sign in with the authorized school Google Admin account to upload videos securely.'
     );
   }
 
@@ -1773,7 +1786,7 @@ export async function uploadPortalVideo(
     if (bucketReady === false) {
       const reasonSuffix = serverDetail.reason ? ` (${serverDetail.reason})` : '';
       throw new Error(
-        `Upload setup required${reasonSuffix}. Verify CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY & CLOUDINARY_API_SECRET on the server/Netlify (and redeploy), or paste a YouTube link.`
+        `Upload setup required${reasonSuffix}. Verify CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY & CLOUDINARY_API_SECRET on the server/Netlify (and redeploy), or enable Firebase Storage.`
       );
     }
   }

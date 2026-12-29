@@ -358,6 +358,71 @@ export function parseVideoSource(rawUrl: string | undefined): ParsedVideoSource 
   }
 }
 
+/**
+ * Automatically derives a crisp JPEG frame thumbnail from any Cloudinary video upload URL
+ * so uploaded videos always display a frame from the video itself without manual poster uploads.
+ */
+export function deriveCloudinaryVideoThumbnail(rawUrl: string | undefined): string | undefined {
+  if (!rawUrl || !isSafeMediaUrl(rawUrl)) return undefined;
+  try {
+    const url = new URL(rawUrl.trim());
+    if (url.hostname.toLowerCase() !== 'res.cloudinary.com') return undefined;
+    const marker = '/video/upload/';
+    const idx = url.pathname.indexOf(marker);
+    if (idx === -1) return undefined;
+
+    const prefix = url.pathname.slice(0, idx + marker.length);
+    const rest = url.pathname.slice(idx + marker.length).replace(/^\/+/, '');
+    if (!rest) return undefined;
+
+    const segments = rest.split('/').filter(Boolean);
+    const versionIdx = segments.findIndex((seg) => /^v\d+$/.test(seg));
+    let assetSegments: string[];
+    if (versionIdx >= 0) {
+      assetSegments = segments.slice(versionIdx);
+    } else {
+      let startIdx = 0;
+      while (
+        startIdx < segments.length - 1 &&
+        /(?:^|,)(?:f_|q_|w_|h_|c_|g_|so_|dpr_)/.test(segments[startIdx])
+      ) {
+        startIdx += 1;
+      }
+      assetSegments = segments.slice(startIdx);
+    }
+    if (assetSegments.length === 0) return undefined;
+
+    const lastIdx = assetSegments.length - 1;
+    assetSegments[lastIdx] = `${assetSegments[lastIdx].replace(/\.[a-z0-9]+$/i, '')}.jpg`;
+
+    return `${url.origin}${prefix}f_jpg,q_auto,w_960,c_limit/${assetSegments.join('/')}`;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Resolves the poster thumbnail for a video, automatically deriving the video's own
+ * frame thumbnail for uploaded videos when no separate poster URL is needed.
+ */
+export function resolveVideoThumbnailUrl(
+  video: Pick<CollegeVideo, 'videoUrl' | 'thumbnailUrl'>
+): string | undefined {
+  const parsed = parseVideoSource(video.videoUrl);
+  if (parsed.kind === 'direct') {
+    const derived = deriveCloudinaryVideoThumbnail(parsed.srcUrl);
+    if (derived) return derived;
+  }
+  const explicit = (video.thumbnailUrl ?? '').trim();
+  if (explicit && isSafeMediaUrl(explicit)) {
+    return explicit;
+  }
+  if (parsed.kind === 'youtube') {
+    return parsed.thumbnailUrl;
+  }
+  return undefined;
+}
+
 export function sortResultBannersDescending(results: AcademicResult[]): AcademicResult[] {
   return [...results].sort((a, b) => b.academicYear.localeCompare(a.academicYear));
 }
@@ -718,9 +783,9 @@ export function validateVideoInput(input: Partial<CollegeVideo>): string | null 
   return (
     validateStringRange(input.title, 'Video title', 2, 140) ||
     validateStringRange(input.eventName, 'Event name', 2, 100) ||
-    validateStringRange(input.videoUrl, 'Video URL', 5, 1024) ||
+    validateStringRange(input.videoUrl, 'Uploaded video', 5, 1024) ||
     (parsed.kind === 'invalid'
-      ? 'Enter a valid YouTube, Vimeo, or direct HTTPS MP4/WebM video URL.'
+      ? 'Please upload a valid MP4/WebM video from your gallery first.'
       : null) ||
     ((input.thumbnailUrl ?? '').length > 1024
       ? 'Thumbnail URL exceeds 1024 characters.'
@@ -1033,8 +1098,83 @@ export function moveFacultyStepWithinRole(
 }
 
 /**
- * Checks whether a media URL is referenced anywhere in the saved portal records.
- * Used before deleting freshly uploaded (unsaved) assets from Cloudinary.
+ * Extracts a canonical `${resourceType}:${publicId}` key for managed Cloudinary URLs
+ * so a video URL and its derived `.jpg` frame thumbnail are recognized as the same asset.
+ */
+export function getManagedCloudinaryAssetKey(rawUrl: string | undefined): string | null {
+  if (!rawUrl) return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    if (parsed.hostname.toLowerCase() !== 'res.cloudinary.com') return null;
+
+    const segments = parsed.pathname.split('/').filter(Boolean);
+    if (segments.length < 4) return null;
+    const [, resourceType, deliveryType, ...rest] = segments;
+    if ((resourceType !== 'image' && resourceType !== 'video') || deliveryType !== 'upload') {
+      return null;
+    }
+
+    let idx = 0;
+    const versionIdx = rest.findIndex((seg) => /^v\d+$/.test(seg));
+    if (versionIdx >= 0) {
+      idx = versionIdx + 1;
+    } else {
+      while (
+        idx < rest.length - 1 &&
+        /(?:^|,)(?:f_|q_|w_|h_|c_|g_|so_|dpr_|fl_|e_|ar_)/.test(rest[idx])
+      ) {
+        idx += 1;
+      }
+    }
+
+    const joined = rest.slice(idx).join('/');
+    if (!joined.startsWith('ghs_school/images/') && !joined.startsWith('ghs_school/videos/')) {
+      return null;
+    }
+
+    const withoutExt = joined.replace(/\.[a-zA-Z0-9]{2,5}$/, '');
+    return `${resourceType}:${withoutExt}`;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Computes which previously saved Cloudinary URLs are genuinely orphaned after a record update,
+ * ensuring derived URLs sharing the same publicId as a retained asset are never deleted.
+ */
+export function filterReplacedCloudinaryUrls(
+  previousUrls: string[],
+  nextUrls: string[]
+): string[] {
+  const nextUrlSet = new Set(nextUrls.map((u) => u.trim()).filter(Boolean));
+  const nextKeySet = new Set(
+    nextUrls.map((u) => getManagedCloudinaryAssetKey(u)).filter((k): k is string => Boolean(k))
+  );
+
+  const removed: string[] = [];
+  const seenKeys = new Set<string>();
+
+  for (const raw of previousUrls) {
+    const trimmed = raw.trim();
+    if (!trimmed || nextUrlSet.has(trimmed)) continue;
+    const assetKey = getManagedCloudinaryAssetKey(trimmed);
+    if (assetKey) {
+      if (nextKeySet.has(assetKey) || seenKeys.has(assetKey)) continue;
+      seenKeys.add(assetKey);
+    }
+    removed.push(trimmed);
+  }
+
+  return removed;
+}
+
+/**
+ * Checks whether a media URL (or another URL for the same managed Cloudinary asset) is referenced
+ * anywhere in the saved portal records before deleting unsaved assets from Cloudinary.
  */
 export function isUrlReferencedInPortal(
   rawUrl: string,
@@ -1050,7 +1190,14 @@ export function isUrlReferencedInPortal(
 ): boolean {
   const target = rawUrl.trim();
   if (!target) return false;
-  const matches = (val?: string) => typeof val === 'string' && val.trim() === target;
+  const targetKey = getManagedCloudinaryAssetKey(target);
+  const matches = (val?: string) => {
+    if (typeof val !== 'string') return false;
+    const clean = val.trim();
+    if (!clean) return false;
+    if (clean === target) return true;
+    return Boolean(targetKey && getManagedCloudinaryAssetKey(clean) === targetKey);
+  };
   const listMatches = (arr?: string[]) => Array.isArray(arr) && arr.some(matches);
 
   if (data.collegeInfo) {
@@ -1078,6 +1225,7 @@ export function isUrlReferencedInPortal(
   }
   return false;
 }
+
 
 
 

@@ -3,7 +3,7 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { Calendar, Download, ExternalLink, Film, Play } from 'lucide-react';
 import type { CollegeVideo } from '../../types/portal';
 import { downloadMediaFile } from '../../utils/downloadMedia';
-import { parseVideoSource, sortVideos } from '../../utils/portalLogic';
+import { parseVideoSource, resolveVideoThumbnailUrl, sortVideos } from '../../utils/portalLogic';
 import { GlassModal } from '../ui/GlassModal';
 import { LazyImage } from '../ui/LazyImage';
 
@@ -81,9 +81,7 @@ export function VideosSection({ videos, loading }: VideosSectionProps) {
           >
             {orderedVideos.map((vid, idx) => {
               const parsed = parseVideoSource(vid.videoUrl);
-              const posterUrl =
-                vid.thumbnailUrl ||
-                (parsed.kind === 'youtube' ? parsed.thumbnailUrl : undefined);
+              const posterUrl = resolveVideoThumbnailUrl(vid);
 
               return (
                 <motion.article
@@ -105,14 +103,33 @@ export function VideosSection({ videos, loading }: VideosSectionProps) {
                     className="w-full h-full flex flex-col text-left rounded-3xl overflow-hidden glass-surface-strong border border-white/90 shadow-[inset_0_1px_0_rgba(255,255,255,1),0_18px_36px_-14px_rgba(15,23,42,0.18),0_6px_14px_-6px_rgba(15,23,42,0.08)] transition-[transform,box-shadow] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-1.5 hover:shadow-[0_26px_46px_-14px_rgba(15,23,42,0.24)] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                   >
                     <div className="relative aspect-video w-full overflow-hidden bg-slate-900">
-                      <LazyImage
-                        src={posterUrl}
-                        alt={`${vid.title} video thumbnail`}
-                        fallbackType="event"
-                        fallbackName={vid.eventName}
-                        wrapperClassName="w-full h-full"
-                        className="w-full h-full object-cover opacity-95 group-hover:scale-105 group-hover:opacity-100 transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
-                      />
+                      {posterUrl ? (
+                        <LazyImage
+                          src={posterUrl}
+                          alt={`${vid.title} video thumbnail`}
+                          fallbackType="event"
+                          fallbackName={vid.eventName}
+                          wrapperClassName="w-full h-full"
+                          className="w-full h-full object-cover opacity-95 group-hover:scale-105 group-hover:opacity-100 transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
+                        />
+                      ) : parsed.kind === 'direct' ? (
+                        <video
+                          src={`${parsed.srcUrl}#t=0.5`}
+                          preload="metadata"
+                          muted
+                          playsInline
+                          className="w-full h-full object-cover opacity-95 group-hover:scale-105 group-hover:opacity-100 transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] pointer-events-none"
+                        />
+                      ) : (
+                        <LazyImage
+                          src={undefined}
+                          alt={`${vid.title} video thumbnail`}
+                          fallbackType="event"
+                          fallbackName={vid.eventName}
+                          wrapperClassName="w-full h-full"
+                          className="w-full h-full object-cover opacity-95 group-hover:scale-105 group-hover:opacity-100 transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
+                        />
+                      )}
                       <div
                         className="absolute inset-0 bg-gradient-to-t from-slate-950/65 via-slate-950/20 to-transparent"
                         aria-hidden="true"
@@ -183,7 +200,7 @@ export function VideosSection({ videos, loading }: VideosSectionProps) {
               ) : activeSource.kind === 'direct' ? (
                 <video
                   src={activeSource.srcUrl}
-                  poster={activeVideo.thumbnailUrl}
+                  poster={resolveVideoThumbnailUrl(activeVideo)}
                   controls
                   playsInline
                   preload="metadata"
