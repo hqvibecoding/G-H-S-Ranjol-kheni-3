@@ -1,0 +1,312 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Cormorant Garamond', Georgia, serif;
+    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    --ease-ios: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  html {
+    font-family: var(--font-sans);
+    background-color: #f4f7fc;
+    color: #0f172a;
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+    -webkit-tap-highlight-color: transparent;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    background-color: #f4f7fc;
+    /* Lightweight static pearl gradient so 120Hz scrolling stays lock-smooth on mobile & desktop */
+    background-image:
+      radial-gradient(ellipse 65% 45% at 15% 6%, rgba(191, 219, 254, 0.34) 0%, transparent 65%),
+      radial-gradient(ellipse 60% 45% at 88% 18%, rgba(224, 231, 255, 0.36) 0%, transparent 65%),
+      linear-gradient(180deg, #f8fafd 0%, #f3f6fc 50%, #f6f8fc 100%);
+    background-attachment: scroll;
+  }
+
+  a,
+  button {
+    touch-action: manipulation;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 120Hz-Optimized Liquid-Pearl Surfaces (zero nested blur pass on scrolling cards) */
+.glass-surface {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.9) 0%,
+    rgba(248, 250, 253, 0.82) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 12px 28px -14px rgba(15, 23, 42, 0.09),
+    0 2px 8px -2px rgba(15, 23, 42, 0.035);
+}
+
+/* Real frosted backdrop blur reserved for floating chrome, modals, and popovers */
+.glass-surface-strong {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.94) 0%,
+    rgba(248, 250, 252, 0.86) 100%
+  );
+  backdrop-filter: blur(12px) saturate(150%);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 20px 44px -16px rgba(15, 23, 42, 0.14),
+    0 5px 14px -4px rgba(15, 23, 42, 0.05);
+}
+
+.glass-nav {
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(12px) saturate(155%);
+  -webkit-backdrop-filter: blur(12px) saturate(155%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.88);
+  box-shadow:
+    inset 0 -1px 0 rgba(226, 232, 240, 0.65),
+    0 6px 22px -12px rgba(15, 23, 42, 0.07);
+}
+
+@media (min-width: 1024px) {
+  .glass-surface-strong {
+    backdrop-filter: blur(18px) saturate(160%);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+  }
+  .glass-nav {
+    background: rgba(255, 255, 255, 0.78);
+    backdrop-filter: blur(18px) saturate(165%);
+    -webkit-backdrop-filter: blur(18px) saturate(165%);
+  }
+}
+
+/* Soft Grounded Contact Shadow beneath floating portraits & cards */
+.floating-ground-shadow {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(15, 23, 42, 0.3) 0%,
+    rgba(15, 23, 42, 0.12) 48%,
+    transparent 74%
+  );
+}
+
+/* GPU-Composited iOS Shimmer Skeleton */
+@keyframes portal-shimmer-transform {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(100%, 0, 0);
+  }
+}
+
+.skeleton-shimmer {
+  position: relative;
+  overflow: hidden;
+  background-color: #e9eff7;
+}
+
+.skeleton-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.8) 50%,
+    transparent 100%
+  );
+  transform: translate3d(-100%, 0, 0);
+  animation: portal-shimmer-transform 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-shimmer::after {
+    animation: none;
+    display: none;
+  }
+}
+
+.hide-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.hide-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.headline-balance {
+  text-wrap: balance;
+}
+
+.section-headline-single {
+  white-space: nowrap;
+  font-size: clamp(1.36rem, 5vw, 2.5rem);
+  line-height: 1.15;
+}
+
+/* Smooth layout containment for faster browser paint & 120Hz flick scrolling */
+.section-perf-contain {
+  contain: layout style;
+}
+
+/* Distinct Instagram Story Quote Typography Styles */
+.story-font-editorial-serif {
+  font-family: 'Playfair Display', Georgia, serif;
+}
+.story-font-handwritten-script {
+  font-family: 'Caveat', cursive;
+}
+.story-font-modern-bold {
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+}
+.story-font-classic-italic {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+}
+.story-font-minimal-mono {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+/* Compact Chamfered Cut-Corner Glassmorphism Filter Switcher (Events & Sports) */
+.glass-cut-bar-shell {
+  padding: 1px;
+  max-width: 100%;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(148, 163, 184, 0.36) 100%
+  );
+  clip-path: polygon(
+    9px 0%,
+    calc(100% - 9px) 0%,
+    100% 9px,
+    100% calc(100% - 9px),
+    calc(100% - 9px) 100%,
+    9px 100%,
+    0% calc(100% - 9px),
+    0% 9px
+  );
+  filter: drop-shadow(0 8px 16px rgba(15, 23, 42, 0.09));
+}
+
+.glass-cut-bar {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(226, 236, 250, 0.58) 100%
+  );
+  backdrop-filter: blur(10px) saturate(155%);
+  -webkit-backdrop-filter: blur(10px) saturate(155%);
+  clip-path: polygon(
+    8px 0%,
+    calc(100% - 8px) 0%,
+    100% 8px,
+    100% calc(100% - 8px),
+    calc(100% - 8px) 100%,
+    8px 100%,
+    0% calc(100% - 8px),
+    0% 8px
+  );
+}
+
+@media (min-width: 1024px) {
+  .glass-cut-bar {
+    backdrop-filter: blur(14px) saturate(165%);
+    -webkit-backdrop-filter: blur(14px) saturate(165%);
+  }
+}
+
+.glass-cut-scroll-mask {
+  mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    #000 10px,
+    #000 calc(100% - 14px),
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    #000 10px,
+    #000 calc(100% - 14px),
+    transparent 100%
+  );
+}
+
+@media (min-width: 640px) {
+  .glass-cut-scroll-mask {
+    mask-image: none;
+    -webkit-mask-image: none;
+  }
+}
+
+.glass-cut-tab {
+  clip-path: polygon(
+    6px 0%,
+    calc(100% - 6px) 0%,
+    100% 6px,
+    100% calc(100% - 6px),
+    calc(100% - 6px) 100%,
+    6px 100%,
+    0% calc(100% - 6px),
+    0% 6px
+  );
+}
+
+.glass-cut-tab-active-bg {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.99) 0%,
+    rgba(244, 248, 255, 0.95) 100%
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 3px 10px rgba(15, 23, 42, 0.11);
+}
+
+/* Speed hint for very long image galleries on low-end phones */
+.img-perf-contain {
+  contain: paint;
+}
+
+/* Safe layout containment so iOS/Android browsers never delay painting sections on scroll */
+.section-offscreen-perf {
+  contain: layout style;
+}
+
+/* Lighter blur on compact mobile GPUs so scrolling stays 60fps+ smoothly */
+@media (max-width: 639px) {
+  .glass-surface-strong {
+    backdrop-filter: blur(8px) saturate(135%);
+    -webkit-backdrop-filter: blur(8px) saturate(135%);
+  }
+  .glass-nav {
+    backdrop-filter: blur(8px) saturate(140%);
+    -webkit-backdrop-filter: blur(8px) saturate(140%);
+  }
+}
+
+

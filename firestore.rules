@@ -1,0 +1,445 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email in [
+        'hellovibecoding@gmail.com',
+        'manjunathanr123456@gmail.com'
+      ];
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isNumRange(val, minVal, maxVal) {
+      return (val is int || val is float) && val >= minVal && val <= maxVal;
+    }
+
+    function isValidStringList(arr, maxItems) {
+      return arr is list && arr.size() <= maxItems && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 1024));
+    }
+
+    // Entity Validation Blueprints
+    function isValidCollegeInfo(data) {
+      return data.keys().hasAll([
+        'name', 'shortName', 'tagline', 'establishedYear', 'about',
+        'address', 'email', 'phone', 'isSamplePreview', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'name', 'shortName', 'tagline', 'establishedYear', 'about',
+        'address', 'email', 'phone', 'heroImageUrl', 'heroImages', 'websiteUrl',
+        'instagramUrl', 'linkedinUrl', 'youtubeUrl',
+        'cloudinaryCloudName', 'cloudinaryUploadPreset',
+        'isSamplePreview', 'updatedAt'
+      ])
+      && isStr(data.name, 2, 120)
+      && isStr(data.shortName, 2, 40)
+      && isStr(data.tagline, 4, 240)
+      && isNumRange(data.establishedYear, 1800, 2100)
+      && isStr(data.about, 10, 1500)
+      && isStr(data.address, 5, 300)
+      && isStr(data.email, 5, 120)
+      && isStr(data.phone, 5, 40)
+      && (!('heroImageUrl' in data) || isStr(data.heroImageUrl, 0, 1024))
+      && (!('heroImages' in data) || isValidStringList(data.heroImages, 10))
+      && (!('websiteUrl' in data) || isStr(data.websiteUrl, 0, 512))
+      && (!('instagramUrl' in data) || isStr(data.instagramUrl, 0, 512))
+      && (!('linkedinUrl' in data) || isStr(data.linkedinUrl, 0, 512))
+      && (!('youtubeUrl' in data) || isStr(data.youtubeUrl, 0, 512))
+      && (!('cloudinaryCloudName' in data) || isStr(data.cloudinaryCloudName, 0, 100))
+      && (!('cloudinaryUploadPreset' in data) || isStr(data.cloudinaryUploadPreset, 0, 100))
+      && data.isSamplePreview is bool
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidFaculty(data) {
+      return data.keys().hasAll([
+        'fullName', 'subject', 'department', 'teachingLevel', 'shortIntro',
+        'qualifications', 'degreesAndCerts', 'experienceYears', 'displayOrder',
+        'isSample', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'fullName', 'subject', 'department', 'teachingLevel', 'shortIntro',
+        'qualifications', 'degreesAndCerts', 'experienceYears', 'achievements',
+        'achievementPhotos', 'verifiedDetails', 'photoUrl', 'portraitTheme', 'displayOrder',
+        'isSample', 'createdAt', 'updatedAt'
+      ])
+      && isStr(data.fullName, 2, 100)
+      && isStr(data.subject, 2, 100)
+      && isStr(data.department, 2, 100)
+      && data.teachingLevel in ['Primary', 'Middle School', 'High School', 'Science', 'Commerce', 'Arts', 'HR', 'Clerk', 'Peon', 'Cooking Staff']
+      && isStr(data.shortIntro, 1, 50000)
+      && isStr(data.qualifications, 2, 300)
+      && isValidStringList(data.degreesAndCerts, 10)
+      && isNumRange(data.experienceYears, 0, 70)
+      && (!('achievements' in data) || isStr(data.achievements, 0, 1000))
+      && (!('achievementPhotos' in data) || isValidStringList(data.achievementPhotos, 6))
+      && (!('verifiedDetails' in data) || isStr(data.verifiedDetails, 0, 800))
+      && (!('photoUrl' in data) || isStr(data.photoUrl, 0, 1024))
+      && (!('portraitTheme' in data) || isStr(data.portraitTheme, 0, 40))
+      && isNumRange(data.displayOrder, 0, 1000)
+      && data.isSample is bool
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidAcademicResult(data) {
+      return data.keys().hasAll([
+        'academicYear', 'overallPassPercentage', 'sciencePassPercentage',
+        'commercePassPercentage', 'artsPassPercentage', 'distinctionCount',
+        'topScoreSummary', 'achievementsNote', 'isCurrent', 'isSample',
+        'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'academicYear', 'overallPassPercentage', 'sciencePassPercentage',
+        'commercePassPercentage', 'artsPassPercentage', 'distinctionCount',
+        'topScoreSummary', 'achievementsNote', 'bannerImageUrl', 'shortDescription',
+        'isCurrent', 'isSample', 'createdAt', 'updatedAt'
+      ])
+      && isStr(data.academicYear, 4, 20)
+      && isNumRange(data.overallPassPercentage, 0, 100)
+      && isNumRange(data.sciencePassPercentage, 0, 100)
+      && isNumRange(data.commercePassPercentage, 0, 100)
+      && isNumRange(data.artsPassPercentage, 0, 100)
+      && isNumRange(data.distinctionCount, 0, 5000)
+      && isStr(data.topScoreSummary, 4, 300)
+      && isStr(data.achievementsNote, 4, 600)
+      && (!('bannerImageUrl' in data) || isStr(data.bannerImageUrl, 0, 1024))
+      && (!('shortDescription' in data) || isStr(data.shortDescription, 0, 600))
+      && data.isCurrent is bool
+      && data.isSample is bool
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidEvent(data) {
+      return data.keys().hasAll([
+        'title', 'category', 'eventDate', 'description',
+        'galleryImages', 'isSample', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'title', 'category', 'eventDate', 'description', 'coverImageUrl',
+        'galleryImages', 'isSample', 'createdAt', 'updatedAt'
+      ])
+      && isStr(data.title, 2, 140)
+      && isStr(data.category, 2, 60)
+      && isStr(data.eventDate, 4, 40)
+      && isStr(data.description, 5, 600)
+      && (!('coverImageUrl' in data) || isStr(data.coverImageUrl, 0, 1024))
+      && isValidStringList(data.galleryImages, 20)
+      && data.isSample is bool
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidEventCategory(data) {
+      return data.keys().hasAll(['name', 'displayOrder', 'createdAt'])
+      && data.keys().hasOnly(['name', 'displayOrder', 'createdAt'])
+      && isStr(data.name, 2, 60)
+      && isNumRange(data.displayOrder, 0, 200)
+      && data.createdAt is timestamp;
+    }
+
+    function isValidSport(data) {
+      return data.keys().hasAll([
+        'category', 'playerName', 'competitionName', 'level', 'rank',
+        'year', 'verifiedDetails', 'isSample', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'category', 'playerName', 'competitionName', 'level', 'rank',
+        'year', 'course', 'playerPhotoUrl', 'awardPhotoUrl', 'verifiedDetails',
+        'isSample', 'createdAt', 'updatedAt'
+      ])
+      && isStr(data.category, 2, 60)
+      && isStr(data.playerName, 2, 100)
+      && isStr(data.competitionName, 2, 140)
+      && data.level in ['District', 'State', 'National', 'Inter-Collegiate']
+      && isStr(data.rank, 1, 60)
+      && isStr(data.year, 4, 12)
+      && (!('course' in data) || isStr(data.course, 0, 80))
+      && (!('playerPhotoUrl' in data) || isStr(data.playerPhotoUrl, 0, 1024))
+      && (!('awardPhotoUrl' in data) || isStr(data.awardPhotoUrl, 0, 1024))
+      && isStr(data.verifiedDetails, 4, 500)
+      && data.isSample is bool
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidVideo(data) {
+      return data.keys().hasAll([
+        'title', 'eventName', 'videoUrl', 'year', 'displayOrder',
+        'isSample', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'title', 'eventName', 'videoUrl', 'thumbnailUrl', 'description',
+        'year', 'displayOrder', 'isSample', 'createdAt', 'updatedAt'
+      ])
+      && isStr(data.title, 2, 140)
+      && isStr(data.eventName, 2, 100)
+      && isStr(data.videoUrl, 5, 1024)
+      && (!('thumbnailUrl' in data) || isStr(data.thumbnailUrl, 0, 1024))
+      && (!('description' in data) || isStr(data.description, 0, 600))
+      && isStr(data.year, 4, 20)
+      && isNumRange(data.displayOrder, 0, 1000)
+      && data.isSample is bool
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasAll([
+        'fullName', 'batchYear', 'stream', 'motivationalMessage',
+        'consentConfirmed', 'isSample', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'fullName', 'batchYear', 'stream', 'motivationalMessage',
+        'quoteFontStyle', 'photoUrl', 'portraitTheme', 'consentConfirmed',
+        'isSample', 'createdAt', 'updatedAt'
+      ])
+      && isStr(data.fullName, 2, 100)
+      && isStr(data.batchYear, 4, 12)
+      && isStr(data.stream, 2, 60)
+      && isStr(data.motivationalMessage, 5, 500)
+      && (!('quoteFontStyle' in data) || data.quoteFontStyle in ['auto', 'editorial-serif', 'handwritten-script', 'modern-bold', 'classic-italic', 'minimal-mono'])
+      && (!('photoUrl' in data) || isStr(data.photoUrl, 0, 1024))
+      && (!('portraitTheme' in data) || isStr(data.portraitTheme, 0, 40))
+      && data.consentConfirmed is bool
+      && data.consentConfirmed == true
+      && data.isSample is bool
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidTimeline(data) {
+      return data.keys().hasAll([
+        'year', 'title', 'category', 'description', 'sortYear',
+        'isSample', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'year', 'title', 'category', 'description', 'sortYear',
+        'isSample', 'createdAt', 'updatedAt'
+      ])
+      && isStr(data.year, 4, 20)
+      && isStr(data.title, 2, 140)
+      && data.category in ['Establishment', 'Academic', 'Infrastructure', 'Cultural', 'Milestone']
+      && isStr(data.description, 5, 600)
+      && isNumRange(data.sortYear, 1800, 2100)
+      && data.isSample is bool
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'role', 'displayName', 'createdAt'])
+      && data.keys().hasOnly(['email', 'role', 'displayName', 'createdAt'])
+      && isStr(data.email, 5, 120)
+      && data.role in ['super_admin', 'editor']
+      && isStr(data.displayName, 2, 100)
+      && data.createdAt is timestamp;
+    }
+
+    function isValidMetaStatus(data) {
+      return data.keys().hasAll(['initialized', 'initializedBy', 'initializedAt'])
+      && data.keys().hasOnly(['initialized', 'initializedBy', 'initializedAt'])
+      && data.initialized is bool
+      && isStr(data.initializedBy, 1, 128)
+      && data.initializedAt is timestamp;
+    }
+
+    // Collection Rules
+    match /collegeInfo/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(docId) && isValidCollegeInfo(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(docId) && isValidCollegeInfo(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'shortName', 'tagline', 'establishedYear', 'about',
+          'address', 'email', 'phone', 'heroImageUrl', 'heroImages', 'websiteUrl',
+          'instagramUrl', 'linkedinUrl', 'youtubeUrl',
+          'cloudinaryCloudName', 'cloudinaryUploadPreset',
+          'isSamplePreview', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(docId);
+    }
+
+    match /faculty/{facultyId} {
+      allow get: if isValidId(facultyId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(facultyId) && isValidFaculty(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(facultyId) && isValidFaculty(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'subject', 'department', 'teachingLevel', 'shortIntro',
+          'qualifications', 'degreesAndCerts', 'experienceYears', 'achievements',
+          'achievementPhotos', 'verifiedDetails', 'photoUrl', 'portraitTheme', 'displayOrder',
+          'isSample', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(facultyId);
+    }
+
+    match /academicResults/{resultId} {
+      allow get: if isValidId(resultId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(resultId) && isValidAcademicResult(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(resultId) && isValidAcademicResult(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'academicYear', 'overallPassPercentage', 'sciencePassPercentage',
+          'commercePassPercentage', 'artsPassPercentage', 'distinctionCount',
+          'topScoreSummary', 'achievementsNote', 'bannerImageUrl', 'shortDescription',
+          'isCurrent', 'isSample', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(resultId);
+    }
+
+    match /events/{eventId} {
+      allow get: if isValidId(eventId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(eventId) && isValidEvent(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(eventId) && isValidEvent(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'category', 'eventDate', 'description', 'coverImageUrl',
+          'galleryImages', 'isSample', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(eventId);
+    }
+
+    match /eventCategories/{categoryId} {
+      allow get: if isValidId(categoryId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(categoryId) && isValidEventCategory(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(categoryId) && isValidEventCategory(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'displayOrder']);
+      allow delete: if isAdmin() && isValidId(categoryId);
+    }
+
+    match /sports/{sportId} {
+      allow get: if isValidId(sportId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(sportId) && isValidSport(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(sportId) && isValidSport(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'category', 'playerName', 'competitionName', 'level', 'rank',
+          'year', 'course', 'playerPhotoUrl', 'awardPhotoUrl', 'verifiedDetails',
+          'isSample', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(sportId);
+    }
+
+    match /videos/{videoId} {
+      allow get: if isValidId(videoId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(videoId) && isValidVideo(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(videoId) && isValidVideo(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'eventName', 'videoUrl', 'thumbnailUrl', 'description',
+          'year', 'displayOrder', 'isSample', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(videoId);
+    }
+
+    match /students/{studentId} {
+      allow get: if isValidId(studentId) && (resource.data.consentConfirmed == true || isAdmin());
+      allow list: if resource.data.consentConfirmed == true || isAdmin();
+      allow create: if isAdmin() && isValidId(studentId) && isValidStudent(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(studentId) && isValidStudent(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'batchYear', 'stream', 'motivationalMessage',
+          'quoteFontStyle', 'photoUrl', 'portraitTheme', 'consentConfirmed', 'isSample', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(studentId);
+    }
+
+    match /timeline/{milestoneId} {
+      allow get: if isValidId(milestoneId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(milestoneId) && isValidTimeline(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(milestoneId) && isValidTimeline(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'year', 'title', 'category', 'description', 'sortYear', 'isSample', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(milestoneId);
+    }
+
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isVerifiedUser() && (request.auth.uid == uid || isBootstrappedAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create: if isBootstrappedAdmin() && isValidId(uid) && isValidAdminUser(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isBootstrappedAdmin() && isValidId(uid) && isValidAdminUser(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'role', 'displayName']);
+      allow delete: if isBootstrappedAdmin() && isValidId(uid);
+    }
+
+    match /meta/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(docId) && isValidMetaStatus(incoming())
+        && incoming().initializedBy == request.auth.uid
+        && incoming().initializedAt == request.time;
+      allow update: if isAdmin() && isValidId(docId) && isValidMetaStatus(incoming())
+        && incoming().initializedBy == request.auth.uid
+        && incoming().initializedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['initialized', 'initializedBy', 'initializedAt']);
+      allow delete: if isBootstrappedAdmin() && isValidId(docId);
+    }
+  }
+}
