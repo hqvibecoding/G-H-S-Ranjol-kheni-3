@@ -1486,9 +1486,17 @@ export async function uploadVideoToFirebase(
 
 let cachedServerCloudinaryReady: boolean | null = null;
 
-export async function checkServerCloudinaryStatus(forceFresh = false): Promise<boolean> {
+export interface ServerCloudinaryStatusDetail {
+  configured: boolean;
+  missingKeys?: string[];
+  reason?: string;
+}
+
+export async function checkServerCloudinaryStatusDetailed(
+  forceFresh = false
+): Promise<ServerCloudinaryStatusDetail> {
   if (!forceFresh && cachedServerCloudinaryReady === true) {
-    return true;
+    return { configured: true };
   }
   try {
     const controller = new AbortController();
@@ -1501,15 +1509,45 @@ export async function checkServerCloudinaryStatus(forceFresh = false): Promise<b
     window.clearTimeout(timer);
     if (!res.ok) {
       cachedServerCloudinaryReady = false;
-      return false;
+      return {
+        configured: false,
+        reason: `Server API returned HTTP ${res.status} (check Netlify Functions logs).`,
+      };
     }
-    const data = (await res.json()) as { configured?: boolean };
-    cachedServerCloudinaryReady = Boolean(data.configured);
-    return cachedServerCloudinaryReady;
-  } catch {
+    const contentType = res.headers.get('content-type') ?? '';
+    if (!contentType.includes('application/json')) {
+      cachedServerCloudinaryReady = false;
+      return {
+        configured: false,
+        reason: 'API route returned HTML instead of JSON (Netlify function routing mismatch).',
+      };
+    }
+    const data = (await res.json()) as { configured?: boolean; missingKeys?: string[] };
+    const configured = Boolean(data.configured);
+    cachedServerCloudinaryReady = configured;
+    if (!configured && Array.isArray(data.missingKeys) && data.missingKeys.length > 0) {
+      return {
+        configured: false,
+        missingKeys: data.missingKeys,
+        reason: `Missing in server environment: ${data.missingKeys.join(', ')}`,
+      };
+    }
+    return { configured };
+  } catch (err) {
     cachedServerCloudinaryReady = false;
-    return false;
+    const isAbort = err instanceof Error && err.name === 'AbortError';
+    return {
+      configured: false,
+      reason: isAbort
+        ? 'Server status check timed out after 10s.'
+        : 'Could not reach /api/cloudinary/status endpoint.',
+    };
   }
+}
+
+export async function checkServerCloudinaryStatus(forceFresh = false): Promise<boolean> {
+  const detail = await checkServerCloudinaryStatusDetailed(forceFresh);
+  return detail.configured;
 }
 
 async function uploadViaSignedCloudinary(

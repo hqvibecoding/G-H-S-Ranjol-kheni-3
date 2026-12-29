@@ -6,6 +6,7 @@ import {
   createSignedDestroyParams,
   createSignedUploadParams,
   extractCloudinaryAsset,
+  getMissingCloudinaryEnvKeys,
   parseResourceType,
   readCloudinaryEnv,
   resolveUploadFolder,
@@ -17,6 +18,10 @@ test('readCloudinaryEnv returns null when any required variable is missing', () 
     readCloudinaryEnv({ CLOUDINARY_CLOUD_NAME: 'demo', CLOUDINARY_API_KEY: '123' }),
     null
   );
+  assert.deepEqual(getMissingCloudinaryEnvKeys({ CLOUDINARY_CLOUD_NAME: 'demo' }), [
+    'CLOUDINARY_API_KEY',
+    'CLOUDINARY_API_SECRET',
+  ]);
   assert.deepEqual(
     readCloudinaryEnv({
       CLOUDINARY_CLOUD_NAME: ' demo ',
@@ -24,6 +29,14 @@ test('readCloudinaryEnv returns null when any required variable is missing', () 
       CLOUDINARY_API_SECRET: ' secret-val ',
     }),
     { cloudName: 'demo', apiKey: '123', apiSecret: 'secret-val' }
+  );
+  assert.deepEqual(
+    getMissingCloudinaryEnvKeys({
+      CLOUDINARY_CLOUD_NAME: 'demo',
+      CLOUDINARY_API_KEY: '123',
+      CLOUDINARY_API_SECRET: 'secret-val',
+    }),
+    []
   );
 });
 

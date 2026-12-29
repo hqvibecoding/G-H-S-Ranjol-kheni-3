@@ -21,6 +21,7 @@ import {
   createSignedDestroyParams,
   createSignedUploadParams,
   extractCloudinaryAsset,
+  getMissingCloudinaryEnvKeys,
   parseResourceType,
   readCloudinaryEnv,
 } from '../../server/cloudinarySign.ts';
@@ -62,10 +63,34 @@ const BOOTSTRAPPED_ADMIN_EMAILS = [
 const SERVER_BACKUP_GEMINI_KEYS: string[] = [];
 const cooldownTracker = new AttemptCooldownTracker();
 
-const adminApp = getApps().length
-  ? getApp()
-  : initializeApp({ projectId: firebaseConfig.projectId });
-const adminAuth = getAuth(adminApp);
+function getRuntimeEnv(): Record<string, string | undefined> {
+  const base: Record<string, string | undefined> = { ...process.env };
+  const netlifyEnv = (globalThis as { Netlify?: { env?: { toObject?: () => Record<string, string> } } }).Netlify?.env;
+  if (netlifyEnv && typeof netlifyEnv.toObject === 'function') {
+    try {
+      const entries = netlifyEnv.toObject();
+      for (const [k, v] of Object.entries(entries)) {
+        if (!base[k] && typeof v === 'string') {
+          base[k] = v;
+        }
+      }
+    } catch {
+      // Ignore unavailable Netlify.env bridge
+    }
+  }
+  return base;
+}
+
+let cachedAdminAuth: ReturnType<typeof getAuth> | null = null;
+function getAdminAuth(): ReturnType<typeof getAuth> {
+  if (!cachedAdminAuth) {
+    const adminApp = getApps().length
+      ? getApp()
+      : initializeApp({ projectId: firebaseConfig.projectId });
+    cachedAdminAuth = getAuth(adminApp);
+  }
+  return cachedAdminAuth;
+}
 
 const portalCache = createPublicPortalCache({
   ttlMs: 60_000,
@@ -135,7 +160,7 @@ async function verifyAdminFromRequest(
     return { errorResponse: jsonResponse({ error: 'Missing authentication token.' }, 401) };
   }
   try {
-    const decoded = await adminAuth.verifyIdToken(idToken);
+    const decoded = await getAdminAuth().verifyIdToken(idToken);
     const email = (decoded.email ?? '').toLowerCase();
     if (decoded.email_verified !== true || !BOOTSTRAPPED_ADMIN_EMAILS.includes(email)) {
       return {
@@ -174,7 +199,12 @@ export default async function handler(req: Request): Promise<Response> {
   }
 
   if (method === 'GET' && apiPath === '/api/cloudinary/status') {
-    return jsonResponse({ configured: Boolean(readCloudinaryEnv(process.env)) });
+    const runtimeEnv = getRuntimeEnv();
+    const missingKeys = getMissingCloudinaryEnvKeys(runtimeEnv);
+    return jsonResponse({
+      configured: missingKeys.length === 0,
+      ...(missingKeys.length > 0 ? { missingKeys } : {}),
+    });
   }
 
   if (method === 'GET' && apiPath === '/api/public-portal') {
@@ -215,7 +245,7 @@ export default async function handler(req: Request): Promise<Response> {
   if (method === 'POST' && apiPath === '/api/cloudinary/sign') {
     const authResult = await verifyAdminFromRequest(req);
     if ('errorResponse' in authResult) return authResult.errorResponse;
-    const cloudinaryEnv = readCloudinaryEnv(process.env);
+    const cloudinaryEnv = readCloudinaryEnv(getRuntimeEnv());
     if (!cloudinaryEnv) {
       return jsonResponse(
         { error: 'Server Cloudinary secrets are not configured in Netlify environment variables.' },
@@ -236,7 +266,7 @@ export default async function handler(req: Request): Promise<Response> {
   if (method === 'POST' && apiPath === '/api/cloudinary/delete') {
     const authResult = await verifyAdminFromRequest(req);
     if ('errorResponse' in authResult) return authResult.errorResponse;
-    const cloudinaryEnv = readCloudinaryEnv(process.env);
+    const cloudinaryEnv = readCloudinaryEnv(getRuntimeEnv());
     if (!cloudinaryEnv) {
       return jsonResponse({ error: 'Server Cloudinary credentials are not configured.' }, 503);
     }
@@ -347,7 +377,7 @@ export default async function handler(req: Request): Promise<Response> {
             sendEvent({ searching: true, status: 'Searching official education & web sources...' });
           }
 
-          const candidateKeys = collectCandidateGeminiKeys(process.env, SERVER_BACKUP_GEMINI_KEYS);
+          const candidateKeys = collectCandidateGeminiKeys(getRuntimeEnv(), SERVER_BACKUP_GEMINI_KEYS);
           const attempts = buildModelAttempts(candidateKeys, useWebSearch, cooldownTracker);
 
           let streamedAnyText = false;
@@ -455,3 +485,7 @@ export default async function handler(req: Request): Promise<Response> {
 
   return jsonResponse({ error: 'API route not found.' }, 404);
 }
+
+export const config = {
+  path: '/api/*',
+};

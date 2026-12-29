@@ -52,6 +52,16 @@ export function readCloudinaryEnv(
   return { cloudName, apiKey, apiSecret };
 }
 
+export function getMissingCloudinaryEnvKeys(
+  env: Record<string, string | undefined>
+): string[] {
+  const missing: string[] = [];
+  if (!env.CLOUDINARY_CLOUD_NAME?.trim()) missing.push('CLOUDINARY_CLOUD_NAME');
+  if (!env.CLOUDINARY_API_KEY?.trim()) missing.push('CLOUDINARY_API_KEY');
+  if (!env.CLOUDINARY_API_SECRET?.trim()) missing.push('CLOUDINARY_API_SECRET');
+  return missing;
+}
+
 export function resolveUploadFolder(
   resourceType: CloudinaryResourceType,
   requestedFolder?: unknown

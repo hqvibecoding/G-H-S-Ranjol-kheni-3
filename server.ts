@@ -11,6 +11,7 @@ import {
   createSignedDestroyParams,
   createSignedUploadParams,
   extractCloudinaryAsset,
+  getMissingCloudinaryEnvKeys,
   parseResourceType,
   readCloudinaryEnv,
 } from './server/cloudinarySign.ts';
@@ -173,9 +174,12 @@ app.get('/api/health', (_req, res) => {
 
 // Public non-sensitive status check (never exposes cloud name, API key, or secret)
 app.get('/api/cloudinary/status', (_req, res) => {
-  const configured = Boolean(readCloudinaryEnv(process.env));
+  const missingKeys = getMissingCloudinaryEnvKeys(process.env);
   res.setHeader('Cache-Control', 'no-store');
-  res.json({ configured });
+  res.json({
+    configured: missingKeys.length === 0,
+    ...(missingKeys.length > 0 ? { missingKeys } : {}),
+  });
 });
 
 let cachedPortalSnapshotVersion = -1;

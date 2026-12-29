@@ -18,6 +18,7 @@ interface StorageSetupModalProps {
   uploadPreset: string;
   firebaseBucketExists: boolean | null;
   serverCloudinaryReady?: boolean | null;
+  serverCloudinaryDiagnostic?: string | null;
   onRecheckServerCloudinary?: () => Promise<void>;
   onSaveCloudinary: (cloudName: string, uploadPreset: string) => Promise<void>;
   onRecheckFirebaseStorage: () => Promise<void>;
@@ -47,6 +48,7 @@ export function StorageSetupModal({
   cloudName,
   uploadPreset,
   serverCloudinaryReady,
+  serverCloudinaryDiagnostic,
   onRecheckServerCloudinary,
   onSaveCloudinary,
   onRecheckFirebaseStorage,
@@ -165,6 +167,12 @@ export function StorageSetupModal({
                 </div>
               ))}
             </div>
+
+            {serverCloudinaryDiagnostic && (
+              <p className="text-[11px] font-medium text-amber-950 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 break-words">
+                Status: {serverCloudinaryDiagnostic}
+              </p>
+            )}
 
             {onRecheckServerCloudinary && (
               <button

@@ -30,7 +30,7 @@ import {
 import {
   checkFirebaseStorageBucket,
   checkIsAdminUser,
-  checkServerCloudinaryStatus,
+  checkServerCloudinaryStatusDetailed,
   clearAllDemoData,
   createEventCategory,
   deleteAcademicResult,
@@ -144,6 +144,7 @@ export function AdminDashboard({
   } | null>(null);
   const [firebaseBucketExists, setFirebaseBucketExists] = useState<boolean | null>(null);
   const [serverCloudinaryReady, setServerCloudinaryReady] = useState<boolean | null>(null);
+  const [serverCloudinaryDiagnostic, setServerCloudinaryDiagnostic] = useState<string | null>(null);
   const [showStorageSetup, setShowStorageSetup] = useState<boolean>(false);
 
   const [confirmState, setConfirmState] = useState<{
@@ -232,11 +233,12 @@ export function AdminDashboard({
 
   useEffect(() => {
     let active = true;
-    checkServerCloudinaryStatus()
-      .then((ready) => {
+    checkServerCloudinaryStatusDetailed()
+      .then((detail) => {
         if (!active) return;
-        setServerCloudinaryReady(ready);
-        if (!ready) {
+        setServerCloudinaryReady(detail.configured);
+        setServerCloudinaryDiagnostic(detail.configured ? null : (detail.reason ?? null));
+        if (!detail.configured) {
           return checkFirebaseStorageBucket().then((exists) => {
             if (active) setFirebaseBucketExists(exists);
           });
@@ -2985,16 +2987,19 @@ export function AdminDashboard({
         uploadPreset={collegeForm.cloudinaryUploadPreset ?? ''}
         firebaseBucketExists={firebaseBucketExists}
         serverCloudinaryReady={serverCloudinaryReady}
+        serverCloudinaryDiagnostic={serverCloudinaryDiagnostic}
         onRecheckServerCloudinary={async () => {
-          const ready = await checkServerCloudinaryStatus(true);
-          setServerCloudinaryReady(ready);
-          if (ready) {
+          const detail = await checkServerCloudinaryStatusDetailed(true);
+          setServerCloudinaryReady(detail.configured);
+          setServerCloudinaryDiagnostic(detail.configured ? null : (detail.reason ?? null));
+          if (detail.configured) {
             showToast('success', 'Server Cloudinary secrets detected and ready!');
             setShowStorageSetup(false);
           } else {
             showToast(
               'error',
-              'Add CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY & CLOUDINARY_API_SECRET in AI Studio Settings → Secrets.'
+              detail.reason ??
+                'Add CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY & CLOUDINARY_API_SECRET in Netlify → Environment variables (then Redeploy) or AI Studio Secrets.'
             );
           }
         }}
